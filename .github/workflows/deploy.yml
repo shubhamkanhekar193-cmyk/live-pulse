@@ -36,8 +36,8 @@ jobs:
       - name: Build application
         run: npm run build
         env:
-          VITE_SUPABASE_URL: ${{ secrets.https://zqxekdeyuoobosrekoue.supabase.co }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.sb_publishable_OyQ1CfDTfiKyG2p2R2lqZg_6_rl2erS}}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
 
       - name: Upload build
         uses: actions/upload-pages-artifact@v3
