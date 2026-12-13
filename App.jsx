@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowRight, Bell, Bookmark, BriefcaseBusiness, Check, ChevronDown, CircleHelp, Compass, Globe2, GraduationCap, Home, Leaf, LogIn, Menu, MessageCircle, Plus, Search, Send, ShieldCheck, ThumbsUp, TrendingUp, UserRound, X, Flag, LogOut } from 'lucide-react';
-import { supabase } from './lib/supabase';
+import { supabase } from './supabase';
 
 const fallbackCategories = [
   { name: 'Neighbourhood', icon: Home, color: 'mint', desc: 'Local questions, events and updates' },
