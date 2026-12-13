@@ -1,3 +1,5 @@
+HEAD
+# live-pulse
 # LIVE PULSE — Phase 2 Authentication
 
 ## Setup
@@ -22,3 +24,4 @@
 - Submits new posts as `pending` for moderation.
 
 Likes, comments, answers and reports are not yet connected in this phase.
+ 4d124a7 (Initial LIVE PULSE project upload)
