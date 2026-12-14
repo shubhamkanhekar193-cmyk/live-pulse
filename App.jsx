@@ -6,7 +6,7 @@ import {
   Leaf, LogIn, Menu, MessageCircle, Plus, Search, Send, ShieldCheck,
   ThumbsUp, TrendingUp, UserRound, X, Flag, LogOut
 } from 'lucide-react';
-import Social, { Composer } from './Social';
+import Social, { Composer, Stories } from './Social';
 
 import { supabase } from './supabase';
 
@@ -340,6 +340,7 @@ function App() {
 
           {page === 'Home' && (
             <>
+              {session && <Stories key={version} me={session.user.id} onNew={() => setShowComposer('story')} />}
               <section className="hero-banner">
                 <div className="hero-copy">
                   <span className="eyebrow">ONE WORLD. MANY COMMUNITIES.</span>
@@ -464,7 +465,7 @@ function App() {
                 </div>
               </div>
               {session
-                ? <Social key={`${page}-${version}`} me={session.user.id} page={page} category={activeCategory} search={search} onNew={() => setShowComposer(true)} />
+                ? <Social key={`${page}-${version}`} me={session.user.id} page={page} category={activeCategory} search={search} onNew={() => setShowComposer('story')} />
                 : <p>Please log in to see and share posts.</p>}
             </section>
           )}
@@ -529,11 +530,16 @@ function App() {
               <button type="button" className="icon-button" onClick={() => setShowComposer(false)}><X size={20} /></button>
             </div>
             {session
-              ? <Composer me={session.user.id} categories={fallbackCategories} done={kind => { setShowComposer(false); setActiveCategory('All'); navigate(kind === 'reel' ? 'Reels' : 'Home'); notify('Shared!'); }} />
+              ? <Composer initialKind={showComposer === 'story' ? 'story' : 'post'} me={session.user.id} categories={fallbackCategories} done={kind => { setShowComposer(false); setActiveCategory('All'); navigate(kind === 'reel' ? 'Reels' : 'Home'); notify('Shared!'); }} />
               : <button className="primary-button full-button" onClick={() => { setShowComposer(false); openAuth('login'); }}>Log in to post</button>}
           </div>
         </div>
       )}
+
+      <nav className="bottom-nav">
+        {[['Home', Home], ['Reels', Activity], ['Messages', MessageCircle], ['Find People', Search], ['My Profile', UserRound]].map(([label, Icon]) =>
+          <button key={label} aria-label={label} className={page === label ? 'on' : ''} onClick={() => navigate(label)}><Icon size={24} /></button>)}
+      </nav>
 
       {/* Authentication modal */}
       {showAuth && (

@@ -133,8 +133,6 @@ export default function Social({ me, page, category, search: find, onNew }) {
 
   return <div className="social">
       {tab === 'home' && <>
-        <div className="stories">{media.filter(m => m.kind === 'story').map(m =>
-          <button key={m.id} onClick={() => setStory(m)}><span className="ring"><Avatar p={m.profiles} /></span><small>{name(m.profiles)}</small></button>)}</div>
         {shown.filter(m => m.kind === 'post').map(card)}
         {!shown.some(m => m.kind === 'post') && <p>No posts yet. Press “Create post” to share one.</p>}
       </>}
@@ -180,9 +178,9 @@ export default function Social({ me, page, category, search: find, onNew }) {
   </div>;
 }
 
-export function Composer({ me, categories, done }) {
+export function Composer({ me, categories, done, initialKind }) {
   const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState('post');
+  const [kind, setKind] = useState(initialKind || 'post');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
   useEffect(() => {
@@ -219,4 +217,22 @@ export function Composer({ me, categories, done }) {
     <label><span><input name="question" type="checkbox" style={{ width: 'auto' }} /> This is a question</span></label>
     <button className="primary-button full-button" disabled={busy}>{busy ? 'Uploading…' : 'Share'}</button>
   </form>;
+}
+
+export function Stories({ me, onNew }) {
+  const [list, setList] = useState([]);
+  const [mine, setMine] = useState(null);
+  const [story, setStory] = useState(null);
+  useEffect(() => { run(async () => {
+    setList(ok(await supabase.from('social_media').select('*, profiles!social_media_user_id_fkey(*)')
+      .eq('kind', 'story').order('created_at', { ascending: false }).limit(50)));
+    setMine(ok(await supabase.from('profiles').select('*').eq('id', me).maybeSingle()));
+  }); }, [me]);
+  return <div className="social">
+    <div className="stories">
+      <button onClick={onNew}><span className="ring add"><Avatar p={mine} /><i>＋</i></span><small>Your story</small></button>
+      {list.map(m => <button key={m.id} onClick={() => setStory(m)}><span className="ring"><Avatar p={m.profiles} /></span><small>{name(m.profiles)}</small></button>)}
+    </div>
+    {story && <div className="viewer" onClick={() => setStory(null)}><button>✕ Close</button><div onClick={e => e.stopPropagation()}><Media m={story} /><p>{story.title}</p></div></div>}
+  </div>;
 }
