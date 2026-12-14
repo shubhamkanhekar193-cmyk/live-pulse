@@ -17,7 +17,7 @@ const Avatar = ({ p }) => p?.avatar_url
   : <span className="av">{name(p)[0].toUpperCase()}</span>;
 
 const Media = ({ m }) => m.is_video
-  ? <video src={m.url} controls playsInline loop preload="metadata" />
+  ? <video src={m.url} controls playsInline loop preload="metadata" autoPlay={m.kind === 'reel'} muted={m.kind === 'reel'} />
   : <img src={m.url} alt={m.caption || ''} />;
 
 function Card({ m, me, reload, open }) {
@@ -133,8 +133,11 @@ export default function Social({ me, page, category, search: find, onNew }) {
 
   return <div className="social">
       {tab === 'home' && <>
-        {shown.filter(m => m.kind === 'post').map(card)}
-        {!shown.some(m => m.kind === 'post') && <p>No posts yet. Press “Create post” to share one.</p>}
+        {shown.filter(m => m.kind !== 'story').map(card)}
+        {page === 'Home' && SUGGESTED.filter(([, c]) => category === 'All' || c === category).map(([src, c]) =>
+          <article className="card" key={src}><header><b>LIVE PULSE</b><small>Suggested, {c}</small></header>
+            <video src={src} autoPlay muted loop playsInline controls /></article>)}
+        {page === 'Questions' && !shown.some(m => m.kind !== 'story') && <p>No questions yet. Press “Create” to ask one.</p>}
       </>}
       {tab === 'reels' && <div className="reels">{shown.filter(m => m.kind === 'reel').map(card)}
         {SUGGESTED.filter(([, c]) => category === 'All' || c === category).map(([src, c]) =>

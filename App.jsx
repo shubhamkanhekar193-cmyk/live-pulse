@@ -298,6 +298,8 @@ function App() {
             </button>
           ))}
 
+          <button className="nav-item" onClick={() => { setShowComposer(true); setMobileMenu(false); }}><Plus size={18} />Create</button>
+
           <div className="side-divider" />
           <div className="side-label">INFORMATION CATEGORIES</div>
 
@@ -333,64 +335,7 @@ function App() {
         </aside>
 
         <main className="main-content">
-          <div className="mobile-welcome">
-            <span className="eyebrow">COMMUNITY INFORMATION NETWORK</span>
-            <h1>What's happening <span>around you?</span></h1>
-          </div>
-
-          {page === 'Home' && (
-            <>
-              {session && <Stories key={version} me={session.user.id} onNew={() => setShowComposer('story')} />}
-              <section className="hero-banner">
-                <div className="hero-copy">
-                  <span className="eyebrow">ONE WORLD. MANY COMMUNITIES.</span>
-                  <h1>Good information<br />moves us <em>forward.</em></h1>
-                  <p>Ask questions, share useful updates and help people in your community.</p>
-                  <button className="hero-cta" onClick={() => setShowComposer(true)}>
-                    <Plus size={17} /> Create a post
-                  </button>
-                </div>
-
-                <div className="hero-art">
-                  <div className="orbit orbit-one" />
-                  <div className="orbit orbit-two" />
-                  <div className="hero-globe"><Globe2 size={76} /></div>
-                  <span className="float-tag tag-one">Local updates</span>
-                  <span className="float-tag tag-two">Helpful answers</span>
-                  <span className="float-tag tag-three">Global voices</span>
-                </div>
-              </section>
-
-              <section className="section-block">
-                <div className="section-heading">
-                  <div>
-                    <span className="eyebrow">BROWSE BY TOPIC</span>
-                    <h2>Explore categories</h2>
-                  </div>
-                  <button className="text-link" onClick={() => navigate('Explore')}>
-                    View all <ArrowRight size={15} />
-                  </button>
-                </div>
-
-                <div className="category-grid">
-                  {fallbackCategories.map(cat => (
-                    <button
-                      key={cat.name}
-                      className="category-card"
-                      onClick={() => setActiveCategory(cat.name)}
-                    >
-                      <span className={`category-icon ${cat.color}`}>
-                        <cat.icon size={21} />
-                      </span>
-                      <b>{cat.name}</b>
-                      <small>{cat.desc}</small>
-                      <ArrowRight className="category-arrow" size={16} />
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </>
-          )}
+          {page === 'Home' && session && <Stories key={version} me={session.user.id} onNew={() => setShowComposer('story')} />}
 
           {page === 'Explore' && (
             <section className="page-heading">
@@ -455,7 +400,7 @@ function App() {
 
           {!['Explore'].includes(page) && (session || page !== 'My Profile') && (
             <section className="feed-section">
-              <div className="section-heading feed-heading">
+              {page !== 'Home' && <div className="section-heading feed-heading">
                 <h2>{activeCategory === 'All' ? (page === 'Home' ? 'Latest from the community' : page) : activeCategory}</h2>
                 <div className="feed-controls">
                   <button className="filter-button" onClick={() => setActiveCategory('All')}>
@@ -463,7 +408,7 @@ function App() {
                   </button>
                   <button className="write-button" onClick={() => setShowComposer(true)}><Plus size={16} /> Create post</button>
                 </div>
-              </div>
+              </div>}
               {session
                 ? <Social key={`${page}-${version}`} me={session.user.id} page={page} category={activeCategory} search={search} onNew={() => setShowComposer('story')} />
                 : <p>Please log in to see and share posts.</p>}
@@ -471,55 +416,6 @@ function App() {
           )}
         </main>
 
-        <aside className="rightbar">
-          <div className="right-card welcome-card">
-            <div className="welcome-icon"><Globe2 size={23} /></div>
-            <span className="eyebrow">WELCOME TO LIVE PULSE</span>
-            <h3>Make information useful.</h3>
-            <p>A place for questions, local updates and thoughtful conversations.</p>
-            <button onClick={() => (session ? setShowComposer(true) : openAuth('signup'))}>
-              {session ? 'Create a post' : 'Join the community'} <ArrowRight size={14} />
-            </button>
-          </div>
-
-          <div className="right-card trending-card">
-            <div className="right-title">
-              <h3><TrendingUp size={17} /> Popular topics</h3>
-              <span>PREVIEW</span>
-            </div>
-
-            {['Local water updates', 'Farming practices', 'Learning & technology', 'Community announcements'].map((t, i) => (
-              <button
-                className="trend-row"
-                key={t}
-                onClick={() => {
-                  setSearch(t.split(' ')[0]);
-                  setPage('Home');
-                }}
-              >
-                <span>0{i + 1}</span>
-                <b>{t}</b>
-                <ArrowRight size={14} />
-              </button>
-            ))}
-          </div>
-
-          <div className="right-card safety-note">
-            <ShieldCheck size={19} />
-            <div>
-              <b>Keep it helpful</b>
-              <p>Harassment, dating solicitation, scams and illegal activity are not welcome here.</p>
-              <button onClick={() => notify('Safety guidelines will be added to the live moderation flow.')}>
-                Safety standards <ArrowRight size={13} />
-              </button>
-            </div>
-          </div>
-
-          <div className="right-footer">
-            About · Guidelines · Privacy · Contact<br />
-            LIVE PULSE is a community information platform.
-          </div>
-        </aside>
       </div>
 
       {showComposer && (
@@ -537,6 +433,7 @@ function App() {
       )}
 
       <nav className="bottom-nav">
+        <button aria-label="Create" onClick={() => setShowComposer(true)}><Plus size={24} /></button>
         {[['Home', Home], ['Reels', Activity], ['Messages', MessageCircle], ['Find People', Search], ['My Profile', UserRound]].map(([label, Icon]) =>
           <button key={label} aria-label={label} className={page === label ? 'on' : ''} onClick={() => navigate(label)}><Icon size={24} /></button>)}
       </nav>
