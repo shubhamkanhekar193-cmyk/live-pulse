@@ -1,206 +1,653 @@
-import React, { useCallback, useEffect, useState } from 'react';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Activity, ArrowRight, Bell, Bookmark, BriefcaseBusiness, Check,
+  ChevronDown, CircleHelp, Compass, Globe2, GraduationCap, Home,
+  Leaf, LogIn, Menu, MessageCircle, Plus, Search, Send, ShieldCheck,
+  ThumbsUp, TrendingUp, UserRound, X, Flag, LogOut
+} from 'lucide-react';
+import Social, { Composer } from './Social';
+
 import { supabase } from './supabase';
 
-const ok = ({ data, error }) => { if (error) throw error; return data; };
-const run = async (fn) => { try { await fn(); } catch (e) { alert(e.message); } };
-const name = (p) => p?.username || 'user';
+const fallbackCategories = [
+  { name: 'Neighbourhood', icon: Home, color: 'mint', desc: 'Local questions, events and updates' },
+  { name: 'Business & Market', icon: BriefcaseBusiness, color: 'peach', desc: 'Local business and market information' },
+  { name: 'Agriculture', icon: Leaf, color: 'green', desc: 'Farming questions and experiences' },
+  { name: 'News & Updates', icon: Activity, color: 'blue', desc: 'Important community updates' },
+  { name: 'World', icon: Globe2, color: 'pink', desc: 'International information and discussion' },
+  { name: 'Students', icon: GraduationCap, color: 'blue', desc: 'Study help, exams and campus updates' },
+  { name: 'Jobs', icon: BriefcaseBusiness, color: 'mint', desc: 'Job openings and career advice' },
+  { name: 'Sports', icon: TrendingUp, color: 'peach', desc: 'Matches, players and local games' },
+  { name: 'Knowledge', icon: GraduationCap, color: 'yellow', desc: 'Learning, technology and useful answers' },
+];
 
-async function upload(uid, file) {
-  if (file.size > 50 * 1024 * 1024) throw new Error('File must be under 50 MB.');
-  const path = `${uid}/${Date.now()}.${file.name.split('.').pop()}`;
-  ok(await supabase.storage.from('media').upload(path, file));
-  return { path, url: supabase.storage.from('media').getPublicUrl(path).data.publicUrl };
-}
-
-const Avatar = ({ p }) => p?.avatar_url
-  ? <img className="av" src={p.avatar_url} alt="" />
-  : <span className="av">{name(p)[0].toUpperCase()}</span>;
-
-const Media = ({ m }) => m.is_video
-  ? <video src={m.url} controls playsInline loop preload="metadata" />
-  : <img src={m.url} alt={m.caption || ''} />;
-
-function Card({ m, me, reload, open }) {
-  const [text, setText] = useState('');
-  const liked = m.social_likes.some(l => l.user_id === me);
-  const like = () => run(async () => {
-    const t = supabase.from('social_likes');
-    ok(await (liked ? t.delete().match({ post_id: m.id, user_id: me }) : t.insert({ post_id: m.id })));
-    await reload();
-  });
-  const comment = (e) => { e.preventDefault(); if (text.trim()) run(async () => {
-    ok(await supabase.from('social_comments').insert({ post_id: m.id, body: text.trim() }));
-    setText(''); await reload();
-  }); };
-  const remove = () => confirm('Delete this?') && run(async () => {
-    ok(await supabase.from('social_media').delete().eq('id', m.id));
-    await supabase.storage.from('media').remove([m.path]);
-    await reload();
-  });
-  return <article className="card">
-    <header><button onClick={() => open(m.user_id)}><Avatar p={m.profiles} /> <b>{name(m.profiles)}</b></button>
-      {m.user_id === me && <button onClick={remove}>Delete</button>}</header>
-    <Media m={m} />
-    <div className="body">
-      <button onClick={like}>{liked ? '❤️' : '🤍'} {m.social_likes.length}</button>
-      {m.caption && <p><b>{name(m.profiles)}</b> {m.caption}</p>}
-      {m.social_comments.map(c => <p key={c.id}><b>{name(c.profiles)}</b> {c.body}</p>)}
-      <form onSubmit={comment}><input value={text} onChange={e => setText(e.target.value)} placeholder="Add a comment" /><button>Post</button></form>
-    </div>
-  </article>;
-}
-
-function Auth() {
-  const [signup, setSignup] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const submit = (e) => {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.target));
-    setBusy(true);
-    run(async () => {
-      if (!signup) return ok(await supabase.auth.signInWithPassword({ email: f.email, password: f.password }));
-      const data = ok(await supabase.auth.signUp({ email: f.email, password: f.password, options: {
-        emailRedirectTo: window.location.origin + import.meta.env.BASE_URL,
-        data: { username: f.username.toLowerCase(), display_name: f.username } } }));
-      if (!data.session) alert('Check your email to confirm your account.');
-    }).finally(() => setBusy(false));
-  };
-  return <form className="auth" onSubmit={submit}>
-    <h1>LIVE PULSE</h1>
-    {signup && <input name="username" placeholder="Username" pattern="[A-Za-z0-9_]{3,24}" title="3–24 letters, numbers or _" required />}
-    <input name="email" type="email" placeholder="Email" required />
-    <input name="password" type="password" placeholder="Password" minLength={signup ? 8 : undefined} required />
-    <button className="primary" disabled={busy}>{signup ? 'Create account' : 'Log in'}</button>
-    <button type="button" onClick={() => setSignup(!signup)}>{signup ? 'I already have an account' : 'Create a new account'}</button>
-  </form>;
-}
-
-function Social({ me }) {
-  const [tab, setTab] = useState('home');
-  const [media, setMedia] = useState([]);
-  const [people, setPeople] = useState([]);
-  const [follows, setFollows] = useState([]);
-  const [viewId, setViewId] = useState(me);
-  const [chat, setChat] = useState(null);
-  const [msgs, setMsgs] = useState([]);
-  const [story, setStory] = useState(null);
-  const [q, setQ] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(() => run(async () => {
-    setMedia(ok(await supabase.from('social_media')
-      .select('*, profiles!social_media_user_id_fkey(*), social_likes(user_id), social_comments(id,body,profiles(username))')
-      .order('created_at', { ascending: false }).limit(100)));
-    setPeople(ok(await supabase.from('profiles').select('*').limit(500)));
-    setFollows(ok(await supabase.from('social_follows').select('*')));
-  }), []);
-  useEffect(() => { load(); }, [load, tab]);
-
-  useEffect(() => {
-    if (!chat) return;
-    let live = true;
-    const get = async () => {
-      const { data } = await supabase.from('social_messages').select('*')
-        .or(`and(sender_id.eq.${me},recipient_id.eq.${chat.id}),and(sender_id.eq.${chat.id},recipient_id.eq.${me})`)
-        .order('created_at');
-      if (live && data) setMsgs(data);
-    };
-    setMsgs([]); get();
-    const t = setInterval(get, 4000);
-    return () => { live = false; clearInterval(t); };
-  }, [chat, me]);
-
-  const open = (id) => { setViewId(id); setTab('profile'); };
-  const user = people.find(p => p.id === viewId);
-  const following = follows.some(f => f.follower_id === me && f.following_id === viewId);
-  const card = (m) => <Card key={m.id} m={m} me={me} reload={load} open={open} />;
-
-  const create = (e) => {
-    e.preventDefault();
-    const form = e.target, file = form.file.files[0], kind = form.kind.value;
-    const video = file.type.startsWith('video/');
-    if (kind === 'reel' && !video) return alert('A reel needs a video.');
-    setBusy(true);
-    run(async () => {
-      const saved = await upload(me, file);
-      ok(await supabase.from('social_media').insert({ ...saved, kind, is_video: video, caption: form.caption.value.trim() }));
-      setTab(kind === 'reel' ? 'reels' : 'home');
-    }).finally(() => setBusy(false));
-  };
-  const saveProfile = (e) => {
-    e.preventDefault();
-    const f = e.target;
-    run(async () => {
-      const change = { display_name: f.display.value, bio: f.bio.value };
-      if (f.photo.files[0]) change.avatar_url = (await upload(me, f.photo.files[0])).url;
-      ok(await supabase.from('profiles').update(change).eq('id', me));
-      await load(); alert('Profile saved.');
-    });
-  };
-  const follow = () => run(async () => {
-    const t = supabase.from('social_follows');
-    ok(await (following ? t.delete().match({ follower_id: me, following_id: viewId }) : t.insert({ following_id: viewId })));
-    await load();
-  });
-  const send = (e) => {
-    e.preventDefault();
-    const input = e.target.msg, body = input.value.trim();
-    if (body) run(async () => {
-      const [m] = ok(await supabase.from('social_messages').insert({ recipient_id: chat.id, body }).select());
-      setMsgs(x => [...x, m]); input.value = '';
-    });
-  };
-  const list = (pick) => people.filter(p => p.id !== me && name(p).toLowerCase().includes(q.toLowerCase()))
-    .map(p => <button className="person" key={p.id} onClick={() => pick(p)}><Avatar p={p} /> {name(p)}</button>);
-  const search = <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search people" />;
-
-  return <div className="app">
-    <header className="top"><b>LIVE PULSE</b><button onClick={() => supabase.auth.signOut()}>Log out</button></header>
-    <main>
-      {tab === 'home' && <>
-        <div className="stories">{media.filter(m => m.kind === 'story').map(m =>
-          <button key={m.id} onClick={() => setStory(m)}><span className="ring"><Avatar p={m.profiles} /></span><small>{name(m.profiles)}</small></button>)}</div>
-        {media.filter(m => m.kind === 'post').map(card)}
-        {!media.some(m => m.kind === 'post') && <p>No posts yet. Tap ➕ to share the first one.</p>}
-      </>}
-      {tab === 'reels' && <div className="reels">{media.filter(m => m.kind === 'reel').map(card)}</div>}
-      {tab === 'search' && <>{search}{list(p => open(p.id))}</>}
-      {tab === 'create' && <form className="stack" onSubmit={create}>
-        <h2>New upload</h2>
-        <select name="kind"><option value="post">Post</option><option value="reel">Reel</option><option value="story">Story (24 hours)</option></select>
-        <input name="file" type="file" accept="image/*,video/*" required />
-        <textarea name="caption" placeholder="Write a caption" maxLength="500" />
-        <button className="primary" disabled={busy}>{busy ? 'Uploading…' : 'Share'}</button>
-      </form>}
-      {tab === 'chat' && (!chat ? <>{search}{list(setChat)}</> : <>
-        <button onClick={() => setChat(null)}>← Back</button> <b>{name(chat)}</b>
-        <div className="msgs">{msgs.map(m => <p key={m.id} className={m.sender_id === me ? 'mine' : ''}>{m.body}</p>)}</div>
-        <form onSubmit={send}><input name="msg" placeholder="Message" /><button>Send</button></form>
-      </>)}
-      {tab === 'profile' && user && <>
-        <div className="profile"><Avatar p={user} /><h2>{name(user)}</h2><p>{user.display_name}<br />{user.bio}</p>
-          <p><b>{media.filter(m => m.user_id === viewId && m.kind !== 'story').length}</b> posts · <b>{follows.filter(f => f.following_id === viewId).length}</b> followers · <b>{follows.filter(f => f.follower_id === viewId).length}</b> following</p>
-          {viewId !== me && <><button className="primary" onClick={follow}>{following ? 'Unfollow' : 'Follow'}</button> <button onClick={() => { setChat(user); setTab('chat'); }}>Message</button></>}
-        </div>
-        {viewId === me && <details><summary>Edit profile</summary><form className="stack" onSubmit={saveProfile}>
-          <input name="display" defaultValue={user.display_name || ''} placeholder="Name" />
-          <textarea name="bio" defaultValue={user.bio || ''} placeholder="Bio" />
-          <label>Profile photo <input name="photo" type="file" accept="image/*" /></label>
-          <button className="primary">Save profile</button></form></details>}
-        {media.filter(m => m.user_id === viewId && m.kind !== 'story').map(card)}
-      </>}
-    </main>
-    {story && <div className="viewer" onClick={() => setStory(null)}><button>✕ Close</button><div onClick={e => e.stopPropagation()}><Media m={story} /><p>{story.caption}</p></div></div>}
-    <nav>{[['home','🏠'],['search','🔍'],['create','➕'],['reels','🎬'],['chat','✉️'],['profile','👤']].map(([t, icon]) =>
-      <button key={t} aria-label={t} className={tab === t ? 'on' : ''} onClick={() => { if (t === 'profile') setViewId(me); setTab(t); }}>{icon}</button>)}</nav>
-  </div>;
-}
-
-export default function App() {
+function App() {
+  const [page, setPage] = useState('Home');
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [showComposer, setShowComposer] = useState(false);
+  const [showAuth, setShowAuth] = useState('');
+  const [search, setSearch] = useState('');
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [toast, setToast] = useState('');
+  const [version, setVersion] = useState(0);
   const [session, setSession] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [authMode, setAuthMode] = useState('signup');
+  const [authForm, setAuthForm] = useState({
+    displayName: '',
+    username: '',
+    email: '',
+    password: ''
+  });
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [postBusy, setPostBusy] = useState(false);
+
+  const notify = (message) => {
+    setToast(message);
+  };
+
+  // Hide the toast 3 seconds after the latest message
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const openAuth = (mode) => {
+    setAuthMode(mode);
+    setAuthError('');
+    setAuthForm(prev => ({ ...prev, password: '' }));
+    setShowAuth(mode === 'login' ? 'Login' : 'Create account');
+  };
+
+  // Supabase authentication initialization
+  useEffect(() => {
+    let alive = true;
+
+    if (!supabase) {
+      notify('Supabase is not configured. Please check deployment settings.');
+      return () => {
+        alive = false;
+      };
+    }
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!alive) return;
+
+      if (error) notify(error.message);
+
+      setSession(data?.session || null);
+    }).catch(error => {
+      if (alive) notify(error.message || 'Could not load session.');
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, newSession) => {
+        if (alive) setSession(newSession);
+      }
+    );
+
+    return () => {
+      alive = false;
+      listener?.subscription?.unsubscribe();
+    };
   }, []);
-  return session ? <Social key={session.user.id} me={session.user.id} /> : <Auth />;
+
+  // Load user profile
+  useEffect(() => {
+    let alive = true;
+
+    async function loadProfile() {
+      if (!supabase || !session?.user) {
+        setProfile(null);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', session.user.id)
+        .maybeSingle();
+
+      if (!alive) return;
+
+      if (error) {
+        notify('Signed in, but profile could not load: ' + error.message);
+        return;
+      }
+
+      setProfile(data);
+    }
+
+    loadProfile();
+
+    return () => {
+      alive = false;
+    };
+  }, [session]);
+
+  const navigate = (next) => {
+    setPage(next);
+    setVersion(v => v + 1);
+    setMobileMenu(false);
+    if (next !== 'Home') setActiveCategory('All');
+  };
+
+  // Login and signup
+  const submitAuth = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+
+    if (!supabase) {
+      setAuthError('Supabase is not configured. Please check GitHub Actions environment variables.');
+      return;
+    }
+
+    setAuthBusy(true);
+
+    try {
+      if (authMode === 'signup') {
+        if (!/^[a-z0-9_]{3,24}$/i.test(authForm.username.trim())) {
+          setAuthError('Username must be 3–24 characters and use only letters, numbers or underscores.');
+          return;
+        }
+
+        const { data, error } = await supabase.auth.signUp({
+          email: authForm.email.trim(),
+          password: authForm.password,
+          options: {
+            emailRedirectTo: window.location.origin + import.meta.env.BASE_URL,
+            data: {
+              username: authForm.username.trim().toLowerCase(),
+              display_name: authForm.displayName.trim() || authForm.username.trim()
+            }
+          }
+        });
+
+        if (error) throw error;
+
+        if (data.session) {
+          setShowAuth('');
+          notify('Account created successfully. Welcome to LIVE PULSE!');
+        } else {
+          setShowAuth('');
+          notify('Account created. Check your email and confirm your address before logging in.');
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: authForm.email.trim(),
+          password: authForm.password
+        });
+
+        if (error) throw error;
+
+        setShowAuth('');
+        notify('You are now logged in.');
+      }
+    } catch (error) {
+      setAuthError(error.message || 'Authentication failed. Please try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  // Logout
+  const logout = async () => {
+    if (!supabase) {
+      return notify('Supabase is not configured.');
+    }
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      notify(error.message);
+    } else {
+      setProfile(null);
+      setAuthForm({ displayName: '', username: '', email: '', password: '' });
+      notify('You have logged out.');
+    }
+  };
+
+  const navItems = [
+    { label: 'Home', icon: Home },
+    { label: 'Explore', icon: Compass },
+    { label: 'Questions', icon: CircleHelp },
+    { label: 'Reels', icon: Activity },
+    { label: 'Find People', icon: Search },
+    { label: 'Messages', icon: MessageCircle },
+    { label: 'My Profile', icon: UserRound }
+  ];
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <button
+          className="mobile-menu icon-button"
+          onClick={() => setMobileMenu(!mobileMenu)}
+          aria-label="Toggle navigation"
+        >
+          <Menu size={21} />
+        </button>
+
+        <button className="brand" onClick={() => navigate('Home')}>
+          <span className="brand-mark"><Activity size={22} /></span>
+          <span>LIVE <b>PULSE</b></span>
+        </button>
+
+        <div className="top-search">
+          <Search size={17} />
+          <input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search questions, updates and communities..."
+          />
+        </div>
+
+        <div className="top-actions">
+          <button
+            className="icon-button notification"
+            onClick={() => notify('You are all caught up!')}
+            aria-label="Notifications"
+          >
+            <Bell size={19} /><i />
+          </button>
+
+          {session ? (
+            <>
+              <span className="welcome-user">
+                Hi, {profile?.display_name || session.user.email?.split('@')[0]}
+              </span>
+              <button className="login-button logout-button" onClick={logout}>
+                <LogOut size={16} /> Log out
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="login-button"
+                onClick={() => openAuth('login')}
+              >
+                <LogIn size={16} /> Log in
+              </button>
+
+              <button
+                className="signup-button"
+                onClick={() => openAuth('signup')}
+              >
+                Join LIVE PULSE <ArrowRight size={16} />
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+
+      <div className="layout">
+        <aside className={`sidebar ${mobileMenu ? 'open' : ''}`}>
+          <div className="side-label">MENU</div>
+
+          {navItems.map(item => (
+            <button
+              key={item.label}
+              className={`nav-item ${page === item.label ? 'selected' : ''}`}
+              onClick={() => navigate(item.label)}
+            >
+              <item.icon size={18} />
+              {item.label}
+            </button>
+          ))}
+
+          <div className="side-divider" />
+          <div className="side-label">INFORMATION CATEGORIES</div>
+
+          {fallbackCategories.map(cat => (
+            <button
+              key={cat.name}
+              className={`category-nav ${activeCategory === cat.name ? 'selected' : ''}`}
+              onClick={() => {
+                setActiveCategory(cat.name);
+                setPage('Home');
+                setVersion(v => v + 1);
+                setMobileMenu(false);
+              }}
+            >
+              <span className={`mini-icon ${cat.color}`}>
+                <cat.icon size={15} />
+              </span>
+              {cat.name}
+            </button>
+          ))}
+
+          <div className="sidebar-bottom">
+            <div className="safe-card">
+              <ShieldCheck size={20} />
+              <b>A respectful community</b>
+              <p>Share useful information. Respect every member. Report harmful content.</p>
+              <button onClick={() => notify('Community guidelines will be available in the next setup step.')}>
+                Community guidelines <ArrowRight size={13} />
+              </button>
+            </div>
+            <span className="copyright">© 2026 LIVE PULSE · Beta</span>
+          </div>
+        </aside>
+
+        <main className="main-content">
+          <div className="mobile-welcome">
+            <span className="eyebrow">COMMUNITY INFORMATION NETWORK</span>
+            <h1>What's happening <span>around you?</span></h1>
+          </div>
+
+          {page === 'Home' && (
+            <>
+              <section className="hero-banner">
+                <div className="hero-copy">
+                  <span className="eyebrow">ONE WORLD. MANY COMMUNITIES.</span>
+                  <h1>Good information<br />moves us <em>forward.</em></h1>
+                  <p>Ask questions, share useful updates and help people in your community.</p>
+                  <button className="hero-cta" onClick={() => setShowComposer(true)}>
+                    <Plus size={17} /> Create a post
+                  </button>
+                </div>
+
+                <div className="hero-art">
+                  <div className="orbit orbit-one" />
+                  <div className="orbit orbit-two" />
+                  <div className="hero-globe"><Globe2 size={76} /></div>
+                  <span className="float-tag tag-one">Local updates</span>
+                  <span className="float-tag tag-two">Helpful answers</span>
+                  <span className="float-tag tag-three">Global voices</span>
+                </div>
+              </section>
+
+              <section className="section-block">
+                <div className="section-heading">
+                  <div>
+                    <span className="eyebrow">BROWSE BY TOPIC</span>
+                    <h2>Explore categories</h2>
+                  </div>
+                  <button className="text-link" onClick={() => navigate('Explore')}>
+                    View all <ArrowRight size={15} />
+                  </button>
+                </div>
+
+                <div className="category-grid">
+                  {fallbackCategories.map(cat => (
+                    <button
+                      key={cat.name}
+                      className="category-card"
+                      onClick={() => setActiveCategory(cat.name)}
+                    >
+                      <span className={`category-icon ${cat.color}`}>
+                        <cat.icon size={21} />
+                      </span>
+                      <b>{cat.name}</b>
+                      <small>{cat.desc}</small>
+                      <ArrowRight className="category-arrow" size={16} />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </>
+          )}
+
+          {page === 'Explore' && (
+            <section className="page-heading">
+              <span className="eyebrow">DISCOVER</span>
+              <h1>Explore communities</h1>
+              <p>Choose a topic to find useful information and conversations.</p>
+
+              <div className="explore-grid">
+                {fallbackCategories.map(cat => (
+                  <button
+                    key={cat.name}
+                    className="category-card explore-card"
+                    onClick={() => {
+                      setActiveCategory(cat.name);
+                      setPage('Home');
+                    }}
+                  >
+                    <span className={`category-icon ${cat.color}`}>
+                      <cat.icon size={22} />
+                    </span>
+                    <b>{cat.name}</b>
+                    <small>{cat.desc}</small>
+                    <span className="text-link">Explore <ArrowRight size={14} /></span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {page === 'My Profile' && !session && (
+            <section className="profile-placeholder">
+              <div className="profile-avatar">
+                {profile?.display_name?.charAt(0) || 'Y'}
+              </div>
+              <span className="eyebrow">YOUR COMMUNITY SPACE</span>
+              <h1>{profile?.display_name || 'Your profile'}</h1>
+              <p>
+                {session
+                  ? [profile?.username && `@${profile.username}`, profile?.bio || 'Welcome to your LIVE PULSE profile.']
+                      .filter(Boolean)
+                      .join(' · ')
+                  : 'Log in to view your profile and participate in community discussions.'}
+              </p>
+              {!session && (
+                <button
+                  className="primary-button"
+                  onClick={() => openAuth('signup')}
+                >
+                  Create your account <ArrowRight size={16} />
+                </button>
+              )}
+            </section>
+          )}
+
+          {page === 'Questions' && (
+            <section className="page-heading">
+              <span className="eyebrow">COMMUNITY Q&A</span>
+              <h1>Questions that need answers</h1>
+              <p>Share what you know. Help someone move forward.</p>
+            </section>
+          )}
+
+          {!['Explore'].includes(page) && (session || page !== 'My Profile') && (
+            <section className="feed-section">
+              <div className="section-heading feed-heading">
+                <h2>{activeCategory === 'All' ? (page === 'Home' ? 'Latest from the community' : page) : activeCategory}</h2>
+                <div className="feed-controls">
+                  <button className="filter-button" onClick={() => setActiveCategory('All')}>
+                    {activeCategory === 'All' ? 'All topics' : 'Clear filter'}
+                  </button>
+                  <button className="write-button" onClick={() => setShowComposer(true)}><Plus size={16} /> Create post</button>
+                </div>
+              </div>
+              {session
+                ? <Social key={`${page}-${version}`} me={session.user.id} page={page} category={activeCategory} search={search} />
+                : <p>Please log in to see and share posts.</p>}
+            </section>
+          )}
+        </main>
+
+        <aside className="rightbar">
+          <div className="right-card welcome-card">
+            <div className="welcome-icon"><Globe2 size={23} /></div>
+            <span className="eyebrow">WELCOME TO LIVE PULSE</span>
+            <h3>Make information useful.</h3>
+            <p>A place for questions, local updates and thoughtful conversations.</p>
+            <button onClick={() => (session ? setShowComposer(true) : openAuth('signup'))}>
+              {session ? 'Create a post' : 'Join the community'} <ArrowRight size={14} />
+            </button>
+          </div>
+
+          <div className="right-card trending-card">
+            <div className="right-title">
+              <h3><TrendingUp size={17} /> Popular topics</h3>
+              <span>PREVIEW</span>
+            </div>
+
+            {['Local water updates', 'Farming practices', 'Learning & technology', 'Community announcements'].map((t, i) => (
+              <button
+                className="trend-row"
+                key={t}
+                onClick={() => {
+                  setSearch(t.split(' ')[0]);
+                  setPage('Home');
+                }}
+              >
+                <span>0{i + 1}</span>
+                <b>{t}</b>
+                <ArrowRight size={14} />
+              </button>
+            ))}
+          </div>
+
+          <div className="right-card safety-note">
+            <ShieldCheck size={19} />
+            <div>
+              <b>Keep it helpful</b>
+              <p>Harassment, dating solicitation, scams and illegal activity are not welcome here.</p>
+              <button onClick={() => notify('Safety guidelines will be added to the live moderation flow.')}>
+                Safety standards <ArrowRight size={13} />
+              </button>
+            </div>
+          </div>
+
+          <div className="right-footer">
+            About · Guidelines · Privacy · Contact<br />
+            LIVE PULSE is a community information platform.
+          </div>
+        </aside>
+      </div>
+
+      {showComposer && (
+        <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setShowComposer(false)}>
+          <div className="modal">
+            <div className="modal-head">
+              <h2>Create a post</h2>
+              <button type="button" className="icon-button" onClick={() => setShowComposer(false)}><X size={20} /></button>
+            </div>
+            {session
+              ? <Composer me={session.user.id} categories={fallbackCategories} done={kind => { setShowComposer(false); setActiveCategory('All'); navigate(kind === 'reel' ? 'Reels' : 'Home'); notify('Shared!'); }} />
+              : <button className="primary-button full-button" onClick={() => { setShowComposer(false); openAuth('login'); }}>Log in to post</button>}
+          </div>
+        </div>
+      )}
+
+      {/* Authentication modal */}
+      {showAuth && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={e => e.target === e.currentTarget && setShowAuth('')}
+        >
+          <form className="modal auth-modal" onSubmit={submitAuth}>
+            <div className="modal-head">
+              <div>
+                <span className="eyebrow">JOIN THE CONVERSATION</span>
+                <h2>{authMode === 'login' ? 'Log in' : 'Create account'}</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setShowAuth('')}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <p className="auth-intro">
+              {authMode === 'login'
+                ? 'Welcome back to LIVE PULSE.'
+                : 'Create your account to take part in the community.'}
+            </p>
+
+            {authMode === 'signup' && (
+              <>
+                <label>
+                  Display name
+                  <input
+                    value={authForm.displayName}
+                    onChange={e => setAuthForm({ ...authForm, displayName: e.target.value })}
+                    placeholder="Your name"
+                    maxLength="60"
+                    required
+                  />
+                </label>
+
+                <label>
+                  Username
+                  <input
+                    value={authForm.username}
+                    onChange={e => setAuthForm({ ...authForm, username: e.target.value })}
+                    placeholder="e.g. shubham_17"
+                    minLength="3"
+                    maxLength="24"
+                    required
+                  />
+                </label>
+              </>
+            )}
+
+            <label>
+              Email address
+              <input
+                type="email"
+                value={authForm.email}
+                onChange={e => setAuthForm({ ...authForm, email: e.target.value })}
+                placeholder="you@example.com"
+                autoComplete="email"
+                required
+              />
+            </label>
+
+            <label>
+              Password
+              <input
+                type="password"
+                value={authForm.password}
+                onChange={e => setAuthForm({ ...authForm, password: e.target.value })}
+                placeholder={authMode === 'login' ? 'Your password' : 'At least 8 characters'}
+                minLength={authMode === 'signup' ? 8 : undefined}
+                autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
+                required
+              />
+            </label>
+
+            {authError && <p className="auth-error" role="alert">{authError}</p>}
+
+            <button className="primary-button full-button" type="submit" disabled={authBusy}>
+              {authBusy
+                ? 'Please wait…'
+                : authMode === 'login'
+                  ? 'Log in'
+                  : 'Create account'}
+              <ArrowRight size={16} />
+            </button>
+
+            <p className="switch-auth">
+              {authMode === 'login' ? 'New to LIVE PULSE?' : 'Already have an account?'}
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError('');
+                  setAuthMode(authMode === 'login' ? 'signup' : 'login');
+                }}
+              >
+                {authMode === 'login' ? 'Create account' : 'Log in'}
+              </button>
+            </p>
+          </form>
+        </div>
+      )}
+
+      {toast && (
+        <div className="toast">
+          <Check size={17} /> {toast}
+        </div>
+      )}
+    </div>
+  );
 }
+
+export default App;
