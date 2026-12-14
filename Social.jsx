@@ -145,7 +145,7 @@ export default function Social({ me, page, category, search: find }) {
         {viewId === me && <details><summary>Edit profile</summary><form className="stack" onSubmit={saveProfile}>
           <input name="display" defaultValue={user.display_name || ''} placeholder="Name" />
           <textarea name="bio" defaultValue={user.bio || ''} placeholder="Bio" />
-          <label>Profile photo <input name="photo" type="file" accept="image/*" /></label>
+          <label className="photo-btn">Change profile photo<input name="photo" type="file" accept="image/*" hidden onChange={e => e.target.form.requestSubmit()} /></label>
           <button className="primary">Save profile</button></form></details>}
         {media.filter(m => m.user_id === viewId && m.kind !== 'story').map(card)}
       </>}
@@ -156,10 +156,19 @@ export default function Social({ me, page, category, search: find }) {
 export function Composer({ me, categories, done }) {
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState('post');
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState('');
+  useEffect(() => {
+    if (!file) return setPreview('');
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   const submit = (e) => {
     e.preventDefault();
-    const f = e.target, file = f.file.files[0];
+    const f = e.target;
     const video = !!file && file.type.startsWith('video/');
+    if (kind !== 'post' && !file) return alert('Pehle photo ya video chuno.');
     if (kind === 'reel' && !video) return alert('A reel needs a video.');
     setBusy(true);
     run(async () => {
@@ -170,11 +179,16 @@ export function Composer({ me, categories, done }) {
     }).finally(() => setBusy(false));
   };
   return <form onSubmit={submit}>
-    <label>Upload as<select value={kind} onChange={e => setKind(e.target.value)}><option value="post">Post</option><option value="reel">Reel</option><option value="story">Story (24 hours)</option></select></label>
+    <label className="picker">
+      {!preview ? <span><b>＋</b>{kind === 'reel' ? 'Tap to select a video' : 'Tap to select photo or video'}</span>
+        : file.type.startsWith('video/') ? <video src={preview} autoPlay muted loop playsInline />
+        : <img src={preview} alt="Selected" />}
+      <input type="file" className="hidden-file" accept={kind === 'reel' ? 'video/*' : 'image/*,video/*'} onChange={e => setFile(e.target.files[0] || null)} />
+    </label>
+    <label>Upload as<select value={kind} onChange={e => { setKind(e.target.value); setFile(null); }}><option value="post">Post</option><option value="reel">Reel</option><option value="story">Story (24 hours)</option></select></label>
     <label>Category<select name="category">{categories.map(c => <option key={c.name}>{c.name}</option>)}</select></label>
     <label>Title<input name="heading" maxLength="150" required /></label>
     <label>Details<textarea name="caption" rows="3" maxLength="5000" /></label>
-    <label>Photo or video (max 50 MB)<input name="file" type="file" accept={kind === 'reel' ? 'video/*' : 'image/*,video/*'} required={kind !== 'post'} /></label>
     <label><span><input name="question" type="checkbox" style={{ width: 'auto' }} /> This is a question</span></label>
     <button className="primary-button full-button" disabled={busy}>{busy ? 'Uploading…' : 'Share'}</button>
   </form>;

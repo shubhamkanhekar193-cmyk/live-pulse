@@ -17,3 +17,10 @@
 .msgs{display:flex;flex-direction:column;align-items:flex-start;min-height:50vh}.msgs p{background:#fff;border-radius:14px;padding:8px 12px;margin:4px;max-width:80%}
 .msgs .mine{align-self:flex-end;background:#d5f0e3}
 .viewer{position:fixed;inset:0;background:#000e;color:#fff;z-index:5;display:grid;place-content:center;padding:10px}.viewer>div{width:min(94vw,420px)}.viewer button{color:#fff}
+
+.modal label.picker{position:relative;min-height:220px;display:grid;place-items:center;border:2px dashed #c9d5d0;border-radius:14px;background:#f5f8f7;cursor:pointer;overflow:hidden;text-align:center}
+.picker span{display:grid;gap:6px;font-size:14px}.picker b{font-size:44px;color:var(--green)}
+.picker img,.picker video{width:100%;max-height:320px;object-fit:contain;background:#000}
+.modal .picker input.hidden-file{position:absolute;width:1px;height:1px;padding:0;opacity:0}
+.picker:focus-within{border-color:var(--green)}
+.photo-btn{display:block;text-align:center;color:var(--green);font-weight:700;cursor:pointer;padding:10px}
