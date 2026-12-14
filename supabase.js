@@ -1,26 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 
-// PASTE YOUR TWO VALUES BETWEEN THE QUOTES BELOW
-// Use only the PUBLISHABLE (or anon) key. Never the secret or service_role key.
-const MY_SUPABASE_URL = '';
-const MY_SUPABASE_KEY = '';
+// The anon key is meant to be public. Protect your data with Row Level Security.
+const supabaseUrl = 'https://zqxekdeyuoobosrekoue.supabase.co';
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxeGVrZGV5dW9vYm9zcmVrb3VlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjYwNjEsImV4cCI6MjExMjcwMjA2MX0.esFZipQN24JII0jhZU14WX1Lv7erqgYjd7TxhM-sn0g';
 
-// Remove accidental spaces or quotes copied along with a value
-const clean = (value) => (value || '').trim().replace(/^["']|["']$/g, '').trim();
+export const supabaseConfigured = true;
 
-let supabaseUrl = clean(MY_SUPABASE_URL || import.meta.env.https://zqxekdeyuoobosrekoue.supabase.co)
-  .replace(/\/+$/, '')
-  .replace(/\/rest\/v1$/, '');
-
-// Add https:// if it was left out
-if (supabaseUrl && !/^https?:\/\//.test(supabaseUrl)) {
-  supabaseUrl = 'https://' + supabaseUrl;
-}
-
-const supabaseKey = clean(MY_SUPABASE_KEY || import.meta.env.eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxeGVrZGV5dW9vYm9zcmVrb3VlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjYwNjEsImV4cCI6MjExMjcwMjA2MX0.esFZipQN24JII0jhZU14WX1Lv7erqgYjd7TxhM-sn0g);
-
-export const supabaseConfigured = Boolean(supabaseUrl && supabaseKey);
-
-export const supabase = supabaseConfigured
-  ? createClient(supabaseUrl, supabaseKey)
-  : null;
+export const supabase = createClient(supabaseUrl, supabaseKey);
