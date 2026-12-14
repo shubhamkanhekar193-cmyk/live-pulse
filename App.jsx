@@ -464,7 +464,7 @@ function App() {
                 </div>
               </div>
               {session
-                ? <Social key={`${page}-${version}`} me={session.user.id} page={page} category={activeCategory} search={search} />
+                ? <Social key={`${page}-${version}`} me={session.user.id} page={page} category={activeCategory} search={search} onNew={() => setShowComposer(true)} />
                 : <p>Please log in to see and share posts.</p>}
             </section>
           )}

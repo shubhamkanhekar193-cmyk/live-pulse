@@ -52,9 +52,17 @@ function Card({ m, me, reload, open }) {
   </article>;
 }
 
+import reel1 from './reel1.mp4';
+import reel2 from './reel2.mp4';
+import reel3 from './reel3.mp4';
+
+const SUGGESTED = [[reel1, 'Agriculture'], [reel2, 'Students'], [reel3, 'Neighbourhood']];
 const TABS = { Home: 'home', Questions: 'home', Reels: 'reels', 'Find People': 'search', Messages: 'chat', 'My Profile': 'profile' };
 
-export default function Social({ me, page, category, search: find }) {
+export default function Social({ me, page, category, search: find, onNew }) {
+  const [grid, setGrid] = useState('post');
+  const [openId, setOpenId] = useState(null);
+  const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState(TABS[page] || 'home');
   const [media, setMedia] = useState([]);
   const [people, setPeople] = useState([]);
@@ -130,7 +138,10 @@ export default function Social({ me, page, category, search: find }) {
         {shown.filter(m => m.kind === 'post').map(card)}
         {!shown.some(m => m.kind === 'post') && <p>No posts yet. Press “Create post” to share one.</p>}
       </>}
-      {tab === 'reels' && <div className="reels">{shown.filter(m => m.kind === 'reel').map(card)}</div>}
+      {tab === 'reels' && <div className="reels">{shown.filter(m => m.kind === 'reel').map(card)}
+        {SUGGESTED.filter(([, c]) => category === 'All' || c === category).map(([src, c]) =>
+          <article className="card" key={src}><header><b>LIVE PULSE</b><small>Suggested, {c}</small></header>
+            <video src={src} autoPlay muted loop playsInline controls /></article>)}</div>}
       {tab === 'search' && <>{searchBox}{list(p => open(p.id))}</>}
       {tab === 'chat' && (!chat ? <>{searchBox}{list(setChat)}</> : <>
         <button onClick={() => setChat(null)}>← Back</button> <b>{name(chat)}</b>
@@ -138,16 +149,32 @@ export default function Social({ me, page, category, search: find }) {
         <form onSubmit={send}><input name="msg" placeholder="Message" /><button>Send</button></form>
       </>)}
       {tab === 'profile' && user && <>
-        <div className="profile"><Avatar p={user} /><h2>{name(user)}</h2><p>{user.display_name}<br />{user.bio}</p>
-          <p><b>{media.filter(m => m.user_id === viewId && m.kind !== 'story').length}</b> posts · <b>{follows.filter(f => f.following_id === viewId).length}</b> followers · <b>{follows.filter(f => f.follower_id === viewId).length}</b> following</p>
-          {viewId !== me && <><button className="primary" onClick={follow}>{following ? 'Unfollow' : 'Follow'}</button> <button onClick={() => { setChat(user); setTab('chat'); }}>Message</button></>}
+        <div className="ig-head">
+          <Avatar p={user} />
+          <div>
+            <h2>{name(user)}</h2>
+            <p>{user.display_name}</p>
+            <p className="ig-stats"><span><b>{media.filter(m => m.user_id === viewId && m.kind !== 'story').length}</b> posts</span><span><b>{follows.filter(f => f.following_id === viewId).length}</b> followers</span><span><b>{follows.filter(f => f.follower_id === viewId).length}</b> following</span></p>
+            <p className="ig-bio">{user.bio}</p>
+          </div>
         </div>
-        {viewId === me && <details><summary>Edit profile</summary><form className="stack" onSubmit={saveProfile}>
+        <div className="ig-actions">{viewId === me
+          ? <button onClick={() => setEditing(!editing)}>Edit profile</button>
+          : <><button onClick={follow}>{following ? 'Unfollow' : 'Follow'}</button><button onClick={() => { setChat(user); setTab('chat'); }}>Message</button></>}
+        </div>
+        {viewId === me && editing && <form className="stack" onSubmit={saveProfile}>
           <input name="display" defaultValue={user.display_name || ''} placeholder="Name" />
-          <textarea name="bio" defaultValue={user.bio || ''} placeholder="Bio" />
+          <textarea name="bio" rows="4" defaultValue={user.bio || ''} placeholder="Bio" />
           <label className="photo-btn">Change profile photo<input name="photo" type="file" accept="image/*" hidden onChange={e => e.target.form.requestSubmit()} /></label>
-          <button className="primary">Save profile</button></form></details>}
-        {media.filter(m => m.user_id === viewId && m.kind !== 'story').map(card)}
+          <button className="primary">Save profile</button></form>}
+        {viewId === me && <button className="ig-new" onClick={onNew}><span>＋</span>New</button>}
+        <div className="ig-tabs">{[['post', '▦ Posts'], ['reel', '🎬 Reels']].map(([k, label]) =>
+          <button key={k} className={grid === k ? 'on' : ''} onClick={() => setGrid(k)}>{label}</button>)}</div>
+        <div className="ig-grid">{media.filter(m => m.user_id === viewId && m.kind === grid).map(m =>
+          <button key={m.id} onClick={() => setOpenId(m.id)}>
+            {!m.url ? <span>{m.title}</span> : m.is_video ? <video src={m.url + '#t=0.1'} muted preload="metadata" /> : <img src={m.url} alt={m.title || ''} />}
+          </button>)}</div>
+        {media.filter(m => m.id === openId).map(m => <div className="viewer" key={m.id}><button onClick={() => setOpenId(null)}>✕ Close</button><div>{card(m)}</div></div>)}
       </>}
     {story && <div className="viewer" onClick={() => setStory(null)}><button>✕ Close</button><div onClick={e => e.stopPropagation()}><Media m={story} /><p>{story.caption}</p></div></div>}
   </div>;
