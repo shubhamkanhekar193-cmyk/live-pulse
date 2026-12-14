@@ -64,10 +64,24 @@ function App() {
   });
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [postBusy, setPostBusy] = useState(false);
 
   const notify = (message) => {
     setToast(message);
-    window.setTimeout(() => setToast(''), 3000);
+  };
+
+  // Hide the toast 3 seconds after the latest message
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const openAuth = (mode) => {
+    setAuthMode(mode);
+    setAuthError('');
+    setAuthForm(prev => ({ ...prev, password: '' }));
+    setShowAuth(mode === 'login' ? 'Login' : 'Create account');
   };
 
   // Supabase authentication initialization
@@ -156,7 +170,7 @@ function App() {
 
   const toggleLike = (id) => {
     if (!session) {
-      setShowAuth('Login');
+      openAuth('login');
       return notify('Please log in before liking a post.');
     }
 
@@ -173,7 +187,7 @@ function App() {
 
     if (!session) {
       setShowComposer(false);
-      setShowAuth('Login');
+      openAuth('login');
       return notify('Please log in to create a post.');
     }
 
@@ -181,45 +195,54 @@ function App() {
       return notify('Please add a title and details.');
     }
 
-    const { data: category, error: categoryError } = await supabase
-      .from('categories')
-      .select('id')
-      .eq('name', draft.category)
-      .single();
+    if (postBusy) return;
+    setPostBusy(true);
 
-    if (categoryError) {
-      return notify('Could not find category: ' + categoryError.message);
+    try {
+      const { data: category, error: categoryError } = await supabase
+        .from('categories')
+        .select('id')
+        .eq('name', draft.category)
+        .single();
+
+      if (categoryError) {
+        return notify('Could not find category: ' + categoryError.message);
+      }
+
+      const { error } = await supabase.from('posts').insert({
+        author_id: session.user.id,
+        category_id: category.id,
+        post_type: draft.type,
+        title: draft.title.trim(),
+        body: draft.body.trim(),
+        status: 'pending'
+      });
+
+      if (error) {
+        return notify('Post could not be submitted: ' + error.message);
+      }
+
+      setShowComposer(false);
+      setDraft({
+        type: 'question',
+        category: 'Neighbourhood',
+        title: '',
+        body: ''
+      });
+
+      notify('Your post was submitted for moderator review.');
+    } catch (error) {
+      notify(error.message || 'Post could not be submitted.');
+    } finally {
+      setPostBusy(false);
     }
-
-    const { error } = await supabase.from('posts').insert({
-      author_id: session.user.id,
-      category_id: category.id,
-      post_type: draft.type,
-      title: draft.title.trim(),
-      body: draft.body.trim(),
-      status: 'pending'
-    });
-
-    if (error) {
-      return notify('Post could not be submitted: ' + error.message);
-    }
-
-    setShowComposer(false);
-    setDraft({
-      type: 'question',
-      category: 'Neighbourhood',
-      title: '',
-      body: ''
-    });
-
-    notify('Your post was submitted for moderator review.');
   };
 
   const addComment = (id, e) => {
     e.preventDefault();
 
     if (!session) {
-      setShowAuth('Login');
+      openAuth('login');
       return;
     }
 
@@ -231,7 +254,7 @@ function App() {
 
   const reportPost = (id) => {
     if (!session) {
-      setShowAuth('Login');
+      openAuth('login');
       return notify('Please log in to report content.');
     }
 
@@ -262,6 +285,7 @@ function App() {
           email: authForm.email.trim(),
           password: authForm.password,
           options: {
+            emailRedirectTo: window.location.origin + import.meta.env.BASE_URL,
             data: {
               username: authForm.username.trim().toLowerCase(),
               display_name: authForm.displayName.trim() || authForm.username.trim()
@@ -308,6 +332,7 @@ function App() {
       notify(error.message);
     } else {
       setProfile(null);
+      setAuthForm({ displayName: '', username: '', email: '', password: '' });
       notify('You have logged out.');
     }
   };
@@ -363,7 +388,7 @@ function App() {
               <span className="welcome-user">
                 Hi, {profile?.display_name || session.user.email?.split('@')[0]}
               </span>
-              <button className="login-button" onClick={logout}>
+              <button className="login-button logout-button" onClick={logout}>
                 <LogOut size={16} /> Log out
               </button>
             </>
@@ -371,20 +396,14 @@ function App() {
             <>
               <button
                 className="login-button"
-                onClick={() => {
-                  setAuthMode('login');
-                  setShowAuth('Login');
-                }}
+                onClick={() => openAuth('login')}
               >
                 <LogIn size={16} /> Log in
               </button>
 
               <button
                 className="signup-button"
-                onClick={() => {
-                  setAuthMode('signup');
-                  setShowAuth('Create account');
-                }}
+                onClick={() => openAuth('signup')}
               >
                 Join LIVE PULSE <ArrowRight size={16} />
               </button>
@@ -537,16 +556,15 @@ function App() {
               <h1>{profile?.display_name || 'Your profile'}</h1>
               <p>
                 {session
-                  ? `@${profile?.username || ''} · ${profile?.bio || 'Welcome to your LIVE PULSE profile.'}`
+                  ? [profile?.username && `@${profile.username}`, profile?.bio || 'Welcome to your LIVE PULSE profile.']
+                      .filter(Boolean)
+                      .join(' · ')
                   : 'Log in to view your profile and participate in community discussions.'}
               </p>
               {!session && (
                 <button
                   className="primary-button"
-                  onClick={() => {
-                    setAuthMode('signup');
-                    setShowAuth('Create account');
-                  }}
+                  onClick={() => openAuth('signup')}
                 >
                   Create your account <ArrowRight size={16} />
                 </button>
@@ -684,13 +702,8 @@ function App() {
             <span className="eyebrow">WELCOME TO LIVE PULSE</span>
             <h3>Make information useful.</h3>
             <p>A place for questions, local updates and thoughtful conversations.</p>
-            <button
-              onClick={() => {
-                setAuthMode('signup');
-                setShowAuth('Create account');
-              }}
-            >
-              Join the community <ArrowRight size={14} />
+            <button onClick={() => (session ? setShowComposer(true) : openAuth('signup'))}>
+              {session ? 'Create a post' : 'Join the community'} <ArrowRight size={14} />
             </button>
           </div>
 
@@ -798,8 +811,8 @@ function App() {
               New submissions are held for moderator review before appearing publicly.
             </p>
 
-            <button className="primary-button full-button" type="submit" disabled={authBusy}>
-              Submit for review <ArrowRight size={16} />
+            <button className="primary-button full-button" type="submit" disabled={postBusy}>
+              {postBusy ? 'Submitting…' : 'Submit for review'} <ArrowRight size={16} />
             </button>
           </form>
         </div>
@@ -877,8 +890,8 @@ function App() {
                 type="password"
                 value={authForm.password}
                 onChange={e => setAuthForm({ ...authForm, password: e.target.value })}
-                placeholder="At least 8 characters"
-                minLength="8"
+                placeholder={authMode === 'login' ? 'Your password' : 'At least 8 characters'}
+                minLength={authMode === 'signup' ? 8 : undefined}
                 autoComplete={authMode === 'login' ? 'current-password' : 'new-password'}
                 required
               />

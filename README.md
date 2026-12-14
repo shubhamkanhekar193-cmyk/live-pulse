@@ -1,5 +1,3 @@
-HEAD
-# live-pulse
 # LIVE PULSE — Phase 2 Authentication
 
 ## Setup
@@ -24,4 +22,8 @@ HEAD
 - Submits new posts as `pending` for moderation.
 
 Likes, comments, answers and reports are not yet connected in this phase.
- 4d124a7 (Initial LIVE PULSE project upload)
+## Deploying to GitHub Pages
+1. Name the repository `live-pulse` (it must match `base` in `vite.config.js`).
+2. In Settings > Secrets and variables > Actions, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (use the publishable key).
+3. In Settings > Pages, set Source to **GitHub Actions**.
+4. In Supabase Auth settings, add `https://<your-username>.github.io/live-pulse/` to Site URL and Redirect URLs.
