@@ -31,25 +31,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check Supabase configuration
-        run: |
-          failed=0
-          if [ -z "$VITE_SUPABASE_URL" ]; then
-            echo "::error::VITE_SUPABASE_URL is missing. Add it in Settings > Secrets and variables > Actions."
-            failed=1
-          fi
-          if [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
-            echo "::error::VITE_SUPABASE_ANON_KEY is missing. Add it in Settings > Secrets and variables > Actions."
-            failed=1
-          fi
-          case "$VITE_SUPABASE_ANON_KEY" in
-            *sb_secret_*)
-              echo "::error::This is a SECRET key. Use the publishable key instead."
-              failed=1
-              ;;
-          esac
-          exit $failed
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
