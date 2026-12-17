@@ -6,7 +6,7 @@ import {
   Leaf, LogIn, Menu, MessageCircle, Plus, Search, Send, ShieldCheck,
   ThumbsUp, TrendingUp, UserRound, X, Flag, LogOut
 } from 'lucide-react';
-import Social, { Composer, Stories } from './Social';
+import Social, { pickAndShare, Stories } from './Social';
 
 import { supabase } from './supabase';
 
@@ -22,7 +22,7 @@ const fallbackCategories = [
 function App() {
   const [page, setPage] = useState('Home');
   const [activeCategory, setActiveCategory] = useState('All');
-  const [showComposer, setShowComposer] = useState(false);
+  const [showComposer, setShowComposer] = useState(false); // small Post / Reel / Story chooser
   const [showAuth, setShowAuth] = useState('');
   const [search, setSearch] = useState('');
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -43,6 +43,18 @@ function App() {
 
   const notify = (message) => {
     setToast(message);
+  };
+
+  // Opens camera/gallery straight away, then uploads the chosen file.
+  const startUpload = (kind) => {
+    setShowComposer(false);
+    setMobileMenu(false);
+    if (!session) return openAuth('login');
+    pickAndShare(session.user.id, kind, {
+      onStart: () => notify('Uploading…'),
+      onDone: k => { setActiveCategory('All'); setVersion(v => v + 1); navigate(k === 'reel' ? 'Reels' : 'Home'); notify('Shared!'); },
+      onError: notify,
+    });
   };
 
   // Hide the toast 3 seconds after the latest message
@@ -333,7 +345,7 @@ function App() {
         </aside>
 
         <main className="main-content">
-          {page === 'Home' && session && <Stories key={version} me={session.user.id} onNew={() => setShowComposer('story')} />}
+          {page === 'Home' && session && <Stories key={version} me={session.user.id} onNew={() => startUpload('story')} />}
 
           {page === 'Explore' && (
             <section className="page-heading">
@@ -404,11 +416,11 @@ function App() {
                   <button className="filter-button" onClick={() => setActiveCategory('All')}>
                     {activeCategory === 'All' ? 'All topics' : 'Clear filter'}
                   </button>
-                  <button className="write-button" onClick={() => setShowComposer(true)}><Plus size={16} /> Create post</button>
+                  <button className="write-button" onClick={() => startUpload('post')}><Plus size={16} /> Create post</button>
                 </div>
               </div>}
               {session
-                ? <Social key={`${page}-${version}`} me={session.user.id} page={page} category={activeCategory} search={search} onNew={() => setShowComposer('story')} />
+                ? <Social key={`${page}-${version}`} me={session.user.id} page={page} category={activeCategory} search={search} onNew={startUpload} />
                 : <p>Please log in to see and share posts.</p>}
             </section>
           )}
@@ -418,14 +430,14 @@ function App() {
 
       {showComposer && (
         <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setShowComposer(false)}>
-          <div className="modal">
+          <div className="modal create-choose">
             <div className="modal-head">
-              <h2>Create a post</h2>
+              <h2>Create</h2>
               <button type="button" className="icon-button" onClick={() => setShowComposer(false)}><X size={20} /></button>
             </div>
-            {session
-              ? <Composer initialKind={showComposer === 'story' ? 'story' : 'post'} me={session.user.id} categories={fallbackCategories} done={kind => { setShowComposer(false); setActiveCategory('All'); navigate(kind === 'reel' ? 'Reels' : 'Home'); notify('Shared!'); }} />
-              : <button className="primary-button full-button" onClick={() => { setShowComposer(false); openAuth('login'); }}>Log in to post</button>}
+            <button type="button" className="primary-button full-button" onClick={() => startUpload('post')}>Post</button>
+            <button type="button" className="primary-button full-button" onClick={() => startUpload('reel')}>Reel</button>
+            <button type="button" className="primary-button full-button" onClick={() => startUpload('story')}>Story</button>
           </div>
         </div>
       )}

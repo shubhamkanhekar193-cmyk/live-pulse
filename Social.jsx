@@ -12,6 +12,33 @@ async function upload(uid, file) {
   return { path, url: supabase.storage.from('media').getPublicUrl(path).data.publicUrl };
 }
 
+
+// Opens the phone's camera/gallery chooser immediately, then uploads the chosen file.
+export function pickAndShare(me, kind, { onStart, onDone, onError } = {}) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = kind === 'reel' ? 'video/*' : 'image/*,video/*';
+  input.style.display = 'none';
+  document.body.appendChild(input);
+  const cleanup = () => input.remove();
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    cleanup();
+    if (!file) return;
+    const video = file.type.startsWith('video/');
+    if (kind === 'reel' && !video) return onError?.('A reel needs a video.');
+    try {
+      onStart?.(kind);
+      const saved = await upload(me, file);
+      ok(await supabase.from('social_media').insert({ ...saved, kind, is_video: video, category: 'Neighbourhood',
+        is_question: false, title: '', caption: '' }));
+      onDone?.(kind);
+    } catch (e) { onError?.(e.message); }
+  });
+  input.addEventListener('cancel', cleanup);
+  input.click();
+}
+
 const Avatar = ({ p }) => p?.avatar_url
   ? <img className="av" src={p.avatar_url} alt="" />
   : <span className="av">{name(p)[0].toUpperCase()}</span>;
@@ -201,7 +228,7 @@ export default function Social({ me, page, category, search: find, onNew }) {
             <video src={src} autoPlay muted loop playsInline controls /></article>)}
         {page === 'Questions' && !shown.some(m => m.kind !== 'story') && <p>No questions yet. Press “Create” to ask one.</p>}
       </>}
-      {tab === 'reels' && <Reels me={me} reload={load} open={open} follows={follows} followUser={followUser} onNew={onNew}
+      {tab === 'reels' && <Reels me={me} reload={load} open={open} follows={follows} followUser={followUser} onNew={() => onNew('reel')}
         items={shown.filter(m => m.kind === 'reel')}
         suggested={SUGGESTED.filter(([, c]) => category === 'All' || c === category)} />}
       {tab === 'search' && <>
@@ -240,7 +267,7 @@ export default function Social({ me, page, category, search: find, onNew }) {
           <textarea name="bio" rows="4" defaultValue={user.bio || ''} placeholder="Bio" />
           <label className="photo-btn">Change profile photo<input name="photo" type="file" accept="image/*" hidden onChange={e => e.target.form.requestSubmit()} /></label>
           <button className="primary">Save profile</button></form>}
-        {viewId === me && <button className="ig-new" onClick={onNew}><span>＋</span>New</button>}
+        {viewId === me && <button className="ig-new" onClick={() => onNew('story')}><span>＋</span>New</button>}
         <div className="ig-tabs">{[['post', '▦ Posts'], ['reel', '🎬 Reels']].map(([k, label]) =>
           <button key={k} className={grid === k ? 'on' : ''} onClick={() => setGrid(k)}>{label}</button>)}</div>
         <div className="ig-grid">{media.filter(m => m.user_id === viewId && m.kind === grid).map(m =>
@@ -251,48 +278,6 @@ export default function Social({ me, page, category, search: find, onNew }) {
       </>}
     {story && <div className="viewer" onClick={() => setStory(null)}><button>✕ Close</button><div onClick={e => e.stopPropagation()}><Media m={story} /><p>{story.caption}</p></div></div>}
   </div>;
-}
-
-export function Composer({ me, categories, done, initialKind }) {
-  const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState(initialKind || 'post');
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState('');
-  useEffect(() => {
-    if (!file) return setPreview('');
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  const submit = (e) => {
-    e.preventDefault();
-    const f = e.target;
-    const video = !!file && file.type.startsWith('video/');
-    if (kind !== 'post' && !file) return alert('Pehle photo ya video chuno.');
-    if (kind === 'reel' && !video) return alert('A reel needs a video.');
-    setBusy(true);
-    run(async () => {
-      const saved = file ? await upload(me, file) : {};
-      ok(await supabase.from('social_media').insert({ ...saved, kind, is_video: video, category: f.category.value,
-        is_question: f.question.checked, title: f.heading.value.trim(), caption: f.caption.value.trim() }));
-      done(kind);
-    }).finally(() => setBusy(false));
-  };
-  return <form onSubmit={submit}>
-    <label className="picker">
-      {!preview ? <span><b>＋</b>{kind === 'reel' ? 'Tap to select a video' : 'Tap to select photo or video'}</span>
-        : file.type.startsWith('video/') ? <video src={preview} autoPlay muted loop playsInline />
-        : <img src={preview} alt="Selected" />}
-      <input type="file" className="hidden-file" accept={kind === 'reel' ? 'video/*' : 'image/*,video/*'} onChange={e => setFile(e.target.files[0] || null)} />
-    </label>
-    <label className="photo-btn">📷 Open camera<input type="file" accept="image/*,video/*" capture="environment" hidden onChange={e => setFile(e.target.files[0] || null)} /></label>
-    <label>Upload as<select value={kind} onChange={e => { setKind(e.target.value); setFile(null); }}><option value="post">Post</option><option value="reel">Reel</option><option value="story">Story (24 hours)</option></select></label>
-    <label>Category<select name="category">{categories.map(c => <option key={c.name}>{c.name}</option>)}</select></label>
-    <label>Title<input name="heading" maxLength="150" required /></label>
-    <label>Details<textarea name="caption" rows="3" maxLength="5000" /></label>
-    <label><span><input name="question" type="checkbox" style={{ width: 'auto' }} /> This is a question</span></label>
-    <button className="primary-button full-button" disabled={busy}>{busy ? 'Uploading…' : 'Share'}</button>
-  </form>;
 }
 
 export function Stories({ me, onNew }) {
