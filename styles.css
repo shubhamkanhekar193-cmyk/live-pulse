@@ -60,3 +60,21 @@
 .rl-sheet header{display:flex;justify-content:space-between}.rl-sheet>div{overflow-y:auto}.rl-sheet p{margin:6px 0}.social .rl-sheet button{color:#17212b}
 .bottom-nav .nav-create{background:var(--green);color:#fff;border-radius:12px;padding:6px 14px}
 @media(min-width:801px){.rl-wrap{height:calc(100vh - 120px);max-width:420px;margin:auto}}
+
+.card.ig{border:0;border-radius:0;background:transparent;margin:0 0 18px;overflow:visible}
+.card.ig header{padding:6px 0}.card.ig .who{display:flex;align-items:center;gap:10px;padding:0;text-align:left}.who span{display:grid}.who small{color:#6b7280}
+.card.ig>img,.card.ig .mwrap{width:100%;display:block;border-radius:0}.card.ig>img{max-height:80vh;object-fit:cover}
+.mwrap{position:relative;background:#000}.mwrap video{width:100%;max-height:80vh;display:block;object-fit:cover}
+.social .mute-badge{position:absolute;right:10px;bottom:10px;width:34px;height:34px;padding:0;border-radius:50%;background:#000a;color:#fff;font-size:15px}
+.acts{display:flex;gap:6px;padding:6px 0 0}.social .acts button{font-size:26px;padding:4px 8px 4px 0}.card.ig .body{padding:0}.card.ig h3{margin:4px 0;font-size:16px}
+.social .more{padding:0;color:#6b7280}.ago{color:#6b7280;font-size:12px}
+.top-create{display:none}
+.social .stories{gap:16px;padding:6px 0 14px}.social .stories button{width:96px}.stories .av{width:84px;height:84px;font-size:32px}.stories small{font-size:13px;max-width:96px}
+@media(max-width:800px){
+ .topbar{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:8px 10px}
+ .topbar .brand{flex:1;justify-content:center;font-size:21px;font-weight:800}.topbar .brand-mark,.top-search{display:none}
+ .top-create{display:grid}.top-actions{gap:2px}.main-content{padding:0 10px}
+ .bottom-nav{left:10px;right:10px;bottom:10px;border:0;border-radius:32px;padding:6px;box-shadow:0 6px 24px #0003}
+ .bottom-nav button{flex:1;padding:12px 0;border-radius:26px}.bottom-nav .on{background:#eceef1;color:#111}.app-shell{padding-bottom:96px}
+ .rl-wrap{height:calc(100dvh - 190px)}
+}

@@ -1,7 +1,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity, ArrowRight, Bell, Bookmark, BriefcaseBusiness, Check,
+  Activity, ArrowRight, Bell, Heart, Bookmark, BriefcaseBusiness, Check,
   ChevronDown, CircleHelp, Compass, Globe2, GraduationCap, Home,
   Leaf, LogIn, Menu, MessageCircle, Plus, Search, Send, ShieldCheck,
   ThumbsUp, TrendingUp, UserRound, X, Flag, LogOut
@@ -12,14 +12,11 @@ import { supabase } from './supabase';
 
 const fallbackCategories = [
   { name: 'Neighbourhood', icon: Home, color: 'mint', desc: 'Local questions, events and updates' },
-  { name: 'Business & Market', icon: BriefcaseBusiness, color: 'peach', desc: 'Local business and market information' },
   { name: 'Agriculture', icon: Leaf, color: 'green', desc: 'Farming questions and experiences' },
   { name: 'News & Updates', icon: Activity, color: 'blue', desc: 'Important community updates' },
   { name: 'World', icon: Globe2, color: 'pink', desc: 'International information and discussion' },
   { name: 'Students', icon: GraduationCap, color: 'blue', desc: 'Study help, exams and campus updates' },
   { name: 'Jobs', icon: BriefcaseBusiness, color: 'mint', desc: 'Job openings and career advice' },
-  { name: 'Sports', icon: TrendingUp, color: 'peach', desc: 'Matches, players and local games' },
-  { name: 'Knowledge', icon: GraduationCap, color: 'yellow', desc: 'Learning, technology and useful answers' },
 ];
 
 function App() {
@@ -246,12 +243,13 @@ function App() {
         </div>
 
         <div className="top-actions">
+          <button className="icon-button top-create" onClick={() => setShowComposer(true)} aria-label="Create"><Plus size={24} /></button>
           <button
             className="icon-button notification"
             onClick={() => notify('You are all caught up!')}
             aria-label="Notifications"
           >
-            <Bell size={19} /><i />
+            <Heart size={22} /><i />
           </button>
 
           {session ? (
@@ -433,10 +431,8 @@ function App() {
       )}
 
       <nav className="bottom-nav">
-        {[['Home', Home], ['Find People', Search], ['Create', Plus], ['Reels', Activity], ['Messages', MessageCircle], ['My Profile', UserRound]].map(([label, Icon]) =>
-          label === 'Create'
-            ? <button key={label} aria-label="Create" className="nav-create" onClick={() => setShowComposer(true)}><Icon size={22} /></button>
-            : <button key={label} aria-label={label} className={page === label ? 'on' : ''} onClick={() => navigate(label)}><Icon size={24} strokeWidth={page === label ? 2.8 : 2} /></button>)}
+        {[['Home', Home], ['Reels', Activity], ['Messages', MessageCircle], ['Find People', Search], ['My Profile', UserRound]].map(([label, Icon]) =>
+          <button key={label} aria-label={label} className={page === label ? 'on' : ''} onClick={() => navigate(label)}><Icon size={26} strokeWidth={page === label ? 2.8 : 2} /></button>)}
       </nav>
 
       {/* Authentication modal */}

@@ -16,12 +16,41 @@ const Avatar = ({ p }) => p?.avatar_url
   ? <img className="av" src={p.avatar_url} alt="" />
   : <span className="av">{name(p)[0].toUpperCase()}</span>;
 
-const Media = ({ m }) => m.is_video
-  ? <video src={m.url} controls playsInline loop preload="metadata" autoPlay={m.kind === 'reel'} muted={m.kind === 'reel'} />
-  : <img src={m.url} alt={m.caption || ''} />;
+function timeAgo(d) {
+  const m = Math.max(1, Math.round((Date.now() - new Date(d)) / 60000));
+  if (m < 60) return `${m} minute${m > 1 ? 's' : ''} ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hour${h > 1 ? 's' : ''} ago`;
+  const days = Math.round(h / 24);
+  return `${days} day${days > 1 ? 's' : ''} ago`;
+}
+
+function Media({ m }) {
+  const box = useRef(null);
+  const vid = useRef(null);
+  const [muted, setMuted] = useState(true);
+  useEffect(() => {
+    if (!m.is_video || !box.current) return undefined;
+    const io = new IntersectionObserver(([e]) => {
+      const v = vid.current;
+      if (!v) return;
+      if (e.isIntersecting) v.play().catch(() => {}); else v.pause();
+    }, { threshold: 0.6 });
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, [m.is_video]);
+  if (!m.is_video) return <img src={m.url} alt={m.caption || ''} />;
+  const toggle = () => { const v = vid.current; if (v.paused) v.play(); else v.pause(); };
+  return <div className="mwrap" ref={box}>
+    <video ref={vid} src={m.url} loop playsInline muted={muted} preload="metadata" onClick={toggle} />
+    <button className="mute-badge" aria-label="Sound" onClick={() => setMuted(!muted)}>{muted ? '🔇' : '🔊'}</button>
+  </div>;
+}
 
 function Card({ m, me, reload, open }) {
   const [text, setText] = useState('');
+  const [all, setAll] = useState(false);
+  const likes = m.social_likes.length;
   const liked = m.social_likes.some(l => l.user_id === me);
   const like = () => run(async () => {
     const t = supabase.from('social_likes');
@@ -32,22 +61,36 @@ function Card({ m, me, reload, open }) {
     ok(await supabase.from('social_comments').insert({ post_id: m.id, body: text.trim() }));
     setText(''); await reload();
   }); };
-  const remove = () => confirm('Delete this?') && run(async () => {
+  const remove = () => confirm('Delete this post?') && run(async () => {
     ok(await supabase.from('social_media').delete().eq('id', m.id));
-    await supabase.storage.from('media').remove([m.path]);
+    if (m.path) await supabase.storage.from('media').remove([m.path]);
     await reload();
   });
-  return <article className="card">
-    <header><button onClick={() => open(m.user_id)}><Avatar p={m.profiles} /> <b>{name(m.profiles)}</b></button>
-      {m.user_id === me && <button onClick={remove}>Delete</button>}</header>
+  const share = () => run(async () => {
+    const data = { title: 'LIVE PULSE', text: m.title || m.caption || 'See this on LIVE PULSE', url: location.origin + import.meta.env.BASE_URL };
+    if (navigator.share) await navigator.share(data).catch(() => {});
+    else { await navigator.clipboard.writeText(data.url); alert('Link copied.'); }
+  });
+  const comments = all ? m.social_comments : m.social_comments.slice(-2);
+  return <article className="card ig">
+    <header>
+      <button className="who" onClick={() => open(m.user_id)}><Avatar p={m.profiles} /><span><b>{name(m.profiles)}</b><small>{m.category}{m.is_question ? ' · Question' : ''}</small></span></button>
+      {m.user_id === me && <button onClick={remove} aria-label="Delete">⋯</button>}
+    </header>
     {m.url && <Media m={m} />}
+    <div className="acts">
+      <button onClick={like} aria-label="Like">{liked ? '❤️' : '🤍'}</button>
+      <button onClick={() => setAll(true)} aria-label="Comments">💬</button>
+      <button onClick={share} aria-label="Share">➤</button>
+    </div>
     <div className="body">
-      <small>{m.category}{m.is_question ? ", Question" : ""}</small>
+      {likes > 0 && <p><b>{likes} like{likes > 1 ? 's' : ''}</b></p>}
       {m.title && <h3>{m.title}</h3>}
-      <button onClick={like}>{liked ? '❤️' : '🤍'} {m.social_likes.length}</button>
       {m.caption && <p><b>{name(m.profiles)}</b> {m.caption}</p>}
-      {m.social_comments.map(c => <p key={c.id}><b>{name(c.profiles)}</b> {c.body}</p>)}
-      <form onSubmit={comment}><input value={text} onChange={e => setText(e.target.value)} placeholder="Add a comment" /><button>Post</button></form>
+      {!all && m.social_comments.length > 2 && <button className="more" onClick={() => setAll(true)}>View all {m.social_comments.length} comments</button>}
+      {comments.map(c => <p key={c.id}><b>{name(c.profiles)}</b> {c.body}</p>)}
+      <form onSubmit={comment}><input value={text} onChange={e => setText(e.target.value)} placeholder="Add a comment…" /><button>Post</button></form>
+      <small className="ago">{timeAgo(m.created_at)}</small>
     </div>
   </article>;
 }
