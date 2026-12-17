@@ -44,3 +44,19 @@
 .layout{grid-template-columns:225px minmax(0,1fr)}.main-content{width:100%;max-width:500px;justify-self:center}.feed-section{margin-top:0}
 @media(max-width:1200px){.layout{grid-template-columns:195px minmax(0,1fr)}}
 @media(max-width:800px){.layout{display:block}.main-content{margin:0 auto}}
+
+.rl-wrap{height:calc(100dvh - 190px);min-height:420px;overflow-y:auto;scroll-snap-type:y mandatory;border-radius:14px;background:#000;scrollbar-width:none}
+.rl-wrap::-webkit-scrollbar{display:none}.rl-empty{color:#fff;text-align:center;padding:40px 16px}
+.rl{position:relative;height:100%;scroll-snap-align:start;scroll-snap-stop:always;background:#000;color:#fff;overflow:hidden}
+.rl video{width:100%;height:100%;object-fit:cover;display:block}
+.rl-big{position:absolute;inset:0;display:grid;place-items:center;font-size:72px;pointer-events:none;opacity:.85}.rl-big.heart{animation:pop .7s ease-out forwards}
+@keyframes pop{0%{transform:scale(.4);opacity:0}30%{transform:scale(1.2);opacity:1}100%{transform:scale(1);opacity:0}}
+.social .rl button{color:#fff}.rl-mute{position:absolute;top:10px;right:10px;background:#0006!important;border-radius:50%!important;width:38px;height:38px;padding:0!important}
+.rl-side{position:absolute;right:6px;bottom:78px;display:grid;gap:14px;justify-items:center}
+.social .rl-side button{display:grid;justify-items:center;padding:0;text-shadow:0 1px 4px #000}.rl-side b{font-size:28px}.rl-side small{font-size:12px}
+.rl-info{position:absolute;left:0;right:60px;bottom:0;padding:48px 12px 14px;background:linear-gradient(transparent,#000b);display:grid;gap:4px}
+.rl-info p{margin:0;font-size:14px}.social .rl-info>button{display:flex;align-items:center;gap:8px;justify-self:start;padding:0}.rl-info .av{width:32px;height:32px;font-size:14px}
+.rl-sheet{position:absolute;left:0;right:0;bottom:0;max-height:70%;background:#fff;color:#17212b;border-radius:16px 16px 0 0;padding:10px 12px;display:grid;grid-template-rows:auto 1fr auto;gap:8px;z-index:3}
+.rl-sheet header{display:flex;justify-content:space-between}.rl-sheet>div{overflow-y:auto}.rl-sheet p{margin:6px 0}.social .rl-sheet button{color:#17212b}
+.bottom-nav .nav-create{background:var(--green);color:#fff;border-radius:12px;padding:6px 14px}
+@media(min-width:801px){.rl-wrap{height:calc(100vh - 120px);max-width:420px;margin:auto}}

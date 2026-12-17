@@ -400,7 +400,7 @@ function App() {
 
           {!['Explore'].includes(page) && (session || page !== 'My Profile') && (
             <section className="feed-section">
-              {page !== 'Home' && <div className="section-heading feed-heading">
+              {!['Home', 'Reels'].includes(page) && <div className="section-heading feed-heading">
                 <h2>{activeCategory === 'All' ? (page === 'Home' ? 'Latest from the community' : page) : activeCategory}</h2>
                 <div className="feed-controls">
                   <button className="filter-button" onClick={() => setActiveCategory('All')}>
@@ -433,9 +433,10 @@ function App() {
       )}
 
       <nav className="bottom-nav">
-        <button aria-label="Create" onClick={() => setShowComposer(true)}><Plus size={24} /></button>
-        {[['Home', Home], ['Reels', Activity], ['Messages', MessageCircle], ['Find People', Search], ['My Profile', UserRound]].map(([label, Icon]) =>
-          <button key={label} aria-label={label} className={page === label ? 'on' : ''} onClick={() => navigate(label)}><Icon size={24} /></button>)}
+        {[['Home', Home], ['Find People', Search], ['Create', Plus], ['Reels', Activity], ['Messages', MessageCircle], ['My Profile', UserRound]].map(([label, Icon]) =>
+          label === 'Create'
+            ? <button key={label} aria-label="Create" className="nav-create" onClick={() => setShowComposer(true)}><Icon size={22} /></button>
+            : <button key={label} aria-label={label} className={page === label ? 'on' : ''} onClick={() => navigate(label)}><Icon size={24} strokeWidth={page === label ? 2.8 : 2} /></button>)}
       </nav>
 
       {/* Authentication modal */}

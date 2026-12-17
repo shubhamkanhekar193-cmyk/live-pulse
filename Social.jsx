@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 
 const ok = ({ data, error }) => { if (error) throw error; return data; };
@@ -139,10 +139,9 @@ export default function Social({ me, page, category, search: find, onNew }) {
             <video src={src} autoPlay muted loop playsInline controls /></article>)}
         {page === 'Questions' && !shown.some(m => m.kind !== 'story') && <p>No questions yet. Press “Create” to ask one.</p>}
       </>}
-      {tab === 'reels' && <div className="reels">{shown.filter(m => m.kind === 'reel').map(card)}
-        {SUGGESTED.filter(([, c]) => category === 'All' || c === category).map(([src, c]) =>
-          <article className="card" key={src}><header><b>LIVE PULSE</b><small>Suggested, {c}</small></header>
-            <video src={src} autoPlay muted loop playsInline controls /></article>)}</div>}
+      {tab === 'reels' && <Reels me={me} reload={load} open={open}
+        items={shown.filter(m => m.kind === 'reel')}
+        suggested={SUGGESTED.filter(([, c]) => category === 'All' || c === category)} />}
       {tab === 'search' && <>{searchBox}{list(p => open(p.id))}</>}
       {tab === 'chat' && (!chat ? <>{searchBox}{list(setChat)}</> : <>
         <button onClick={() => setChat(null)}>← Back</button> <b>{name(chat)}</b>
@@ -238,4 +237,95 @@ export function Stories({ me, onNew }) {
     </div>
     {story && <div className="viewer" onClick={() => setStory(null)}><button>✕ Close</button><div onClick={e => e.stopPropagation()}><Media m={story} /><p>{story.title}</p></div></div>}
   </div>;
+}
+
+function Reels({ items, suggested, me, reload, open }) {
+  const [muted, setMuted] = useState(true);
+  const all = [...items, ...suggested.map(([src, c]) => ({ id: src, url: src, category: c, suggested: true }))];
+  return <div className="rl-wrap">
+    {all.length === 0 && <p className="rl-empty">No reels yet. Press ＋ to share one.</p>}
+    {all.map(m => <Reel key={m.id} m={m} me={me} reload={reload} open={open} muted={muted} setMuted={setMuted} />)}
+  </div>;
+}
+
+function Reel({ m, me, reload, open, muted, setMuted }) {
+  const box = useRef(null);
+  const vid = useRef(null);
+  const tap = useRef(0);
+  const [paused, setPaused] = useState(false);
+  const [pop, setPop] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [text, setText] = useState('');
+  const likes = m.social_likes || [];
+  const liked = likes.some(l => l.user_id === me);
+
+  useEffect(() => {
+    const v = vid.current;
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) { v.play().then(() => setPaused(false)).catch(() => setPaused(true)); }
+      else { v.pause(); v.currentTime = 0; }
+    }, { threshold: 0.7 });
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, []);
+
+  const like = () => run(async () => {
+    const t = supabase.from('social_likes');
+    ok(await (liked ? t.delete().match({ post_id: m.id, user_id: me }) : t.insert({ post_id: m.id })));
+    await reload();
+  });
+  const press = () => {
+    const now = Date.now();
+    if (now - tap.current < 300) {
+      tap.current = 0; setPop(true); setTimeout(() => setPop(false), 700);
+      if (!liked && !m.suggested) like();
+      return;
+    }
+    tap.current = now;
+    setTimeout(() => {
+      if (tap.current === now) { const v = vid.current; if (v.paused) { v.play(); setPaused(false); } else { v.pause(); setPaused(true); } }
+    }, 300);
+  };
+  const share = () => run(async () => {
+    const data = { title: 'LIVE PULSE', text: m.title || m.caption || 'Watch this reel on LIVE PULSE', url: location.origin + import.meta.env.BASE_URL };
+    if (navigator.share) await navigator.share(data).catch(() => {});
+    else { await navigator.clipboard.writeText(data.url); alert('Link copied.'); }
+  });
+  const comment = (e) => { e.preventDefault(); if (text.trim()) run(async () => {
+    ok(await supabase.from('social_comments').insert({ post_id: m.id, body: text.trim() }));
+    setText(''); await reload();
+  }); };
+  const remove = () => confirm('Delete this reel?') && run(async () => {
+    ok(await supabase.from('social_media').delete().eq('id', m.id));
+    await supabase.storage.from('media').remove([m.path]);
+    await reload();
+  });
+  const who = m.suggested ? 'LIVE PULSE' : name(m.profiles);
+
+  return <section className="rl" ref={box}>
+    <video ref={vid} src={m.url} loop playsInline muted={muted} preload="metadata" onClick={press} />
+    {paused && <span className="rl-big">▶</span>}
+    {pop && <span className="rl-big heart">❤️</span>}
+    <button className="rl-mute" onClick={() => setMuted(!muted)} aria-label="Sound">{muted ? '🔇' : '🔊'}</button>
+    <div className="rl-side">
+      {!m.suggested && <>
+        <button onClick={like}><b>{liked ? '❤️' : '🤍'}</b><small>{likes.length}</small></button>
+        <button onClick={() => setSheet(true)}><b>💬</b><small>{(m.social_comments || []).length}</small></button>
+      </>}
+      <button onClick={share}><b>➤</b><small>Share</small></button>
+      {m.user_id === me && <button onClick={remove}><b>🗑</b><small>Delete</small></button>}
+    </div>
+    <div className="rl-info">
+      <button onClick={() => !m.suggested && open(m.user_id)}>{!m.suggested && <Avatar p={m.profiles} />} <b>{who}</b></button>
+      {m.title && <p><b>{m.title}</b></p>}
+      {m.caption && <p>{m.caption}</p>}
+      <small>{m.category}{m.suggested ? ' · Suggested' : ''}</small>
+    </div>
+    {sheet && <div className="rl-sheet">
+      <header><b>Comments</b><button onClick={() => setSheet(false)}>✕</button></header>
+      <div>{(m.social_comments || []).map(c => <p key={c.id}><b>{name(c.profiles)}</b> {c.body}</p>)}
+        {!(m.social_comments || []).length && <p>No comments yet.</p>}</div>
+      <form onSubmit={comment}><input value={text} onChange={e => setText(e.target.value)} placeholder="Add a comment…" /><button>Post</button></form>
+    </div>}
+  </section>;
 }
