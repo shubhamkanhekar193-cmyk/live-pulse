@@ -78,3 +78,13 @@
  .bottom-nav button{flex:1;padding:12px 0;border-radius:26px}.bottom-nav .on{background:#eceef1;color:#111}.app-shell{padding-bottom:96px}
  .rl-wrap{height:calc(100dvh - 190px)}
 }
+
+.ex-bar{display:flex;gap:8px;align-items:center;margin-bottom:8px}.ex-bar input{border-radius:22px;background:#eceef1;border:0}.social .ex-bar button{font-size:24px}
+.ig-grid button{position:relative}.ig-grid i{position:absolute;left:6px;bottom:6px;color:#fff;font-style:normal;font-size:12px;text-shadow:0 1px 3px #000}
+.rl-outer{position:relative}.rl-top{position:absolute;top:8px;left:10px;right:50px;z-index:4;display:flex;gap:16px;align-items:center;color:#fff}
+.social .rl-top button{color:#ffffffb0;font-size:18px;font-weight:700;padding:2px}.social .rl-top button.on{color:#fff}.social .rl-top button:first-child{font-size:28px;color:#fff;margin-right:6px}
+.rl-who{display:flex;align-items:center;gap:10px}.social .rl-follow{border:1px solid #fff;border-radius:8px;padding:4px 12px}
+.social .push{margin-left:auto}.social .push.dim{opacity:.45}
+.settings h4{margin:18px 0 6px;color:#6b7280}.hint{font-size:13px;color:#6b7280;margin:0 0 6px}
+.srow,.social button.srow{display:flex;align-items:center;gap:10px;width:100%;padding:13px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:16px;border-radius:0}
+.srow span{margin-left:auto;color:#6b7280;font-size:14px}.social .srow button{margin-left:auto;border:1px solid var(--green);color:var(--green);font-weight:700}

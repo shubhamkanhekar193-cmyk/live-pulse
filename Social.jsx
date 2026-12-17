@@ -61,6 +61,12 @@ function Card({ m, me, reload, open }) {
     ok(await supabase.from('social_comments').insert({ post_id: m.id, body: text.trim() }));
     setText(''); await reload();
   }); };
+  const saved = (m.social_saves || []).some(x => x.user_id === me);
+  const save = () => run(async () => {
+    const t = supabase.from('social_saves');
+    ok(await (saved ? t.delete().match({ post_id: m.id, user_id: me }) : t.insert({ post_id: m.id })));
+    await reload();
+  });
   const remove = () => confirm('Delete this post?') && run(async () => {
     ok(await supabase.from('social_media').delete().eq('id', m.id));
     if (m.path) await supabase.storage.from('media').remove([m.path]);
@@ -82,6 +88,7 @@ function Card({ m, me, reload, open }) {
       <button onClick={like} aria-label="Like">{liked ? '❤️' : '🤍'}</button>
       <button onClick={() => setAll(true)} aria-label="Comments">💬</button>
       <button onClick={share} aria-label="Share">➤</button>
+      <button className={saved ? 'push' : 'push dim'} onClick={save} aria-label="Save">🔖</button>
     </div>
     <div className="body">
       {likes > 0 && <p><b>{likes} like{likes > 1 ? 's' : ''}</b></p>}
@@ -118,7 +125,7 @@ export default function Social({ me, page, category, search: find, onNew }) {
 
   const load = useCallback(() => run(async () => {
     setMedia(ok(await supabase.from('social_media')
-      .select('*, profiles!social_media_user_id_fkey(*), social_likes(user_id), social_comments(id,body,profiles(username))')
+      .select('*, profiles!social_media_user_id_fkey(*), social_likes(user_id), social_comments(id,body,profiles(username)), social_saves(user_id)')
       .order('created_at', { ascending: false }).limit(100)));
     setPeople(ok(await supabase.from('profiles').select('*').limit(500)));
     setFollows(ok(await supabase.from('social_follows').select('*')));
@@ -162,6 +169,18 @@ export default function Social({ me, page, category, search: find, onNew }) {
     ok(await (following ? t.delete().match({ follower_id: me, following_id: viewId }) : t.insert({ following_id: viewId })));
     await load();
   });
+  const followUser = (id, on) => run(async () => {
+    const t = supabase.from('social_follows');
+    ok(await (on ? t.delete().match({ follower_id: me, following_id: id }) : t.insert({ following_id: id })));
+    await load();
+  });
+  const thumbs = (list, empty) => <div className="ig-grid">
+    {list.map(m => <button key={m.id} onClick={() => setOpenId(m.id)}>
+      {!m.url ? <span>{m.title}</span> : m.is_video ? <video src={m.url + '#t=0.1'} muted preload="metadata" /> : <img src={m.url} alt="" />}
+      <i>{m.is_video ? '▶ ' : ''}❤️ {m.social_likes.length}</i></button>)}
+    {!list.length && <p>{empty}</p>}
+  </div>;
+  const viewer = media.filter(m => m.id === openId).map(m => <div className="viewer" key={m.id}><button onClick={() => setOpenId(null)}>✕ Close</button><div>{card(m)}</div></div>);
   const send = (e) => {
     e.preventDefault();
     const input = e.target.msg, body = input.value.trim();
@@ -182,10 +201,21 @@ export default function Social({ me, page, category, search: find, onNew }) {
             <video src={src} autoPlay muted loop playsInline controls /></article>)}
         {page === 'Questions' && !shown.some(m => m.kind !== 'story') && <p>No questions yet. Press “Create” to ask one.</p>}
       </>}
-      {tab === 'reels' && <Reels me={me} reload={load} open={open}
+      {tab === 'reels' && <Reels me={me} reload={load} open={open} follows={follows} followUser={followUser} onNew={onNew}
         items={shown.filter(m => m.kind === 'reel')}
         suggested={SUGGESTED.filter(([, c]) => category === 'All' || c === category)} />}
-      {tab === 'search' && <>{searchBox}{list(p => open(p.id))}</>}
+      {tab === 'search' && <>
+        <div className="ex-bar">{searchBox}<button onClick={() => setTab('saved')} aria-label="Saved">🔖</button></div>
+        {q && list(p => open(p.id))}
+        {thumbs(media.filter(m => m.kind !== 'story' && (m.url || q) && `${m.title} ${m.caption} ${m.category}`.toLowerCase().includes(q.toLowerCase())), 'Nothing found.')}
+        {viewer}
+      </>}
+      {tab === 'saved' && <>
+        <div className="ex-bar"><button onClick={() => setTab('search')}>←</button><b>Saved</b></div>
+        {thumbs(media.filter(m => (m.social_saves || []).some(x => x.user_id === me)), 'Tap 🔖 on a post or reel to save it here.')}
+        {viewer}
+      </>}
+      {tab === 'settings' && <Settings back={() => setTab('profile')} saved={() => setTab('saved')} />}
       {tab === 'chat' && (!chat ? <>{searchBox}{list(setChat)}</> : <>
         <button onClick={() => setChat(null)}>← Back</button> <b>{name(chat)}</b>
         <div className="msgs">{msgs.map(m => <p key={m.id} className={m.sender_id === me ? 'mine' : ''}>{m.body}</p>)}</div>
@@ -202,7 +232,7 @@ export default function Social({ me, page, category, search: find, onNew }) {
           </div>
         </div>
         <div className="ig-actions">{viewId === me
-          ? <button onClick={() => setEditing(!editing)}>Edit profile</button>
+          ? <><button onClick={() => setEditing(!editing)}>Edit profile</button><button onClick={() => setTab('settings')}>⚙️ Settings</button></>
           : <><button onClick={follow}>{following ? 'Unfollow' : 'Follow'}</button><button onClick={() => { setChat(user); setTab('chat'); }}>Message</button></>}
         </div>
         {viewId === me && editing && <form className="stack" onSubmit={saveProfile}>
@@ -255,6 +285,7 @@ export function Composer({ me, categories, done, initialKind }) {
         : <img src={preview} alt="Selected" />}
       <input type="file" className="hidden-file" accept={kind === 'reel' ? 'video/*' : 'image/*,video/*'} onChange={e => setFile(e.target.files[0] || null)} />
     </label>
+    <label className="photo-btn">📷 Open camera<input type="file" accept="image/*,video/*" capture="environment" hidden onChange={e => setFile(e.target.files[0] || null)} /></label>
     <label>Upload as<select value={kind} onChange={e => { setKind(e.target.value); setFile(null); }}><option value="post">Post</option><option value="reel">Reel</option><option value="story">Story (24 hours)</option></select></label>
     <label>Category<select name="category">{categories.map(c => <option key={c.name}>{c.name}</option>)}</select></label>
     <label>Title<input name="heading" maxLength="150" required /></label>
@@ -282,16 +313,26 @@ export function Stories({ me, onNew }) {
   </div>;
 }
 
-function Reels({ items, suggested, me, reload, open }) {
+function Reels({ items, suggested, me, reload, open, follows, followUser, onNew }) {
   const [muted, setMuted] = useState(true);
-  const all = [...items, ...suggested.map(([src, c]) => ({ id: src, url: src, category: c, suggested: true }))];
-  return <div className="rl-wrap">
-    {all.length === 0 && <p className="rl-empty">No reels yet. Press ＋ to share one.</p>}
-    {all.map(m => <Reel key={m.id} m={m} me={me} reload={reload} open={open} muted={muted} setMuted={setMuted} />)}
+  const [mode, setMode] = useState('all');
+  const mine = items.filter(m => mode === 'all' || follows.some(f => f.follower_id === me && f.following_id === m.user_id));
+  const all = [...mine, ...(mode === 'all' ? suggested.map(([src, c]) => ({ id: src, url: src, category: c, suggested: true })) : [])];
+  return <div className="rl-outer">
+    <div className="rl-top">
+      <button onClick={onNew} aria-label="Create">＋</button>
+      <button className={mode === 'all' ? 'on' : ''} onClick={() => setMode('all')}>Reels</button>
+      <button className={mode === 'friends' ? 'on' : ''} onClick={() => setMode('friends')}>Friends</button>
+    </div>
+    <div className="rl-wrap">
+      {all.length === 0 && <p className="rl-empty">{mode === 'friends' ? 'Reels from people you follow will show here.' : 'No reels yet. Press ＋ to share one.'}</p>}
+      {all.map(m => <Reel key={m.id} m={m} me={me} reload={reload} open={open} muted={muted} setMuted={setMuted}
+        following={follows.some(f => f.follower_id === me && f.following_id === m.user_id)} followUser={followUser} />)}
+    </div>
   </div>;
 }
 
-function Reel({ m, me, reload, open, muted, setMuted }) {
+function Reel({ m, me, reload, open, muted, setMuted, following, followUser }) {
   const box = useRef(null);
   const vid = useRef(null);
   const tap = useRef(0);
@@ -315,6 +356,12 @@ function Reel({ m, me, reload, open, muted, setMuted }) {
   const like = () => run(async () => {
     const t = supabase.from('social_likes');
     ok(await (liked ? t.delete().match({ post_id: m.id, user_id: me }) : t.insert({ post_id: m.id })));
+    await reload();
+  });
+  const saved = (m.social_saves || []).some(x => x.user_id === me);
+  const save = () => run(async () => {
+    const t = supabase.from('social_saves');
+    ok(await (saved ? t.delete().match({ post_id: m.id, user_id: me }) : t.insert({ post_id: m.id })));
     await reload();
   });
   const press = () => {
@@ -356,10 +403,12 @@ function Reel({ m, me, reload, open, muted, setMuted }) {
         <button onClick={() => setSheet(true)}><b>💬</b><small>{(m.social_comments || []).length}</small></button>
       </>}
       <button onClick={share}><b>➤</b><small>Share</small></button>
+      {!m.suggested && <button onClick={save}><b>{saved ? '🔖' : '📑'}</b><small>Save</small></button>}
       {m.user_id === me && <button onClick={remove}><b>🗑</b><small>Delete</small></button>}
     </div>
     <div className="rl-info">
-      <button onClick={() => !m.suggested && open(m.user_id)}>{!m.suggested && <Avatar p={m.profiles} />} <b>{who}</b></button>
+      <div className="rl-who"><button onClick={() => !m.suggested && open(m.user_id)}>{!m.suggested && <Avatar p={m.profiles} />} <b>{who}</b></button>
+        {!m.suggested && m.user_id !== me && !following && <button className="rl-follow" onClick={() => followUser(m.user_id, false)}>Follow</button>}</div>
       {m.title && <p><b>{m.title}</b></p>}
       {m.caption && <p>{m.caption}</p>}
       <small>{m.category}{m.suggested ? ' · Suggested' : ''}</small>
@@ -371,4 +420,34 @@ function Reel({ m, me, reload, open, muted, setMuted }) {
       <form onSubmit={comment}><input value={text} onChange={e => setText(e.target.value)} placeholder="Add a comment…" /><button>Post</button></form>
     </div>}
   </section>;
+}
+
+function Settings({ back, saved }) {
+  const [state, setState] = useState({});
+  const stream = (c) => async () => { const m = await navigator.mediaDevices.getUserMedia(c); m.getTracks().forEach(t => t.stop()); };
+  const rows = [
+    ['Camera', '📷', stream({ video: true })],
+    ['Microphone', '🎙️', stream({ audio: true })],
+    ['Location', '📍', () => new Promise((yes, no) => navigator.geolocation.getCurrentPosition(yes, no))],
+    ['Notifications', '🔔', async () => { if ((await Notification.requestPermission()) !== 'granted') throw new Error('denied'); }],
+    ['Contacts', '👥', async () => { await navigator.contacts.select(['name'], { multiple: true }); }],
+  ];
+  const ask = async (name, fn) => {
+    try { await fn(); setState(x => ({ ...x, [name]: 'Allowed' })); }
+    catch { setState(x => ({ ...x, [name]: 'Not allowed' })); }
+  };
+  const supported = (n) => n !== 'Contacts' || typeof navigator.contacts?.select === 'function';
+  return <div className="settings">
+    <div className="ex-bar"><button onClick={back}>←</button><b>Settings and activity</b></div>
+    <h4>How you use LIVE PULSE</h4>
+    <button className="srow" onClick={saved}>🔖 Saved <span>›</span></button>
+    <h4>Device permissions</h4>
+    <p className="hint">Permissions are asked only when you tap Allow or use a feature.</p>
+    {rows.map(([n, icon, fn]) => <div className="srow" key={n}>{icon} {n}
+      {supported(n) ? <button onClick={() => ask(n, fn)}>{state[n] || 'Allow'}</button> : <span>Not supported</span>}</div>)}
+    <div className="srow">🖼️ Photos and videos <span>Asked when you pick a file</span></div>
+    <div className="srow">📞 Phone <span>Not available in a web app</span></div>
+    <h4>Account</h4>
+    <button className="srow" onClick={() => supabase.auth.signOut()}>🚪 Log out <span>›</span></button>
+  </div>;
 }
